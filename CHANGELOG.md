@@ -1,3 +1,9 @@
+## [0.34.0](https://github.com/tartinerlabs/mcp/compare/v0.33.0...v0.34.0) (2026-12-02)
+
+### Features
+
+* **pagespeed:** replace MCP server with CLI ([0f90bd0](https://github.com/tartinerlabs/mcp/commit/0f90bd0422208ebd6f3af4ae5c9138b686ff52d5))
+
 ## [0.33.0](https://github.com/tartinerlabs/mcp/compare/v0.32.1...v0.33.0) (2026-12-02)
 
 ### Features
