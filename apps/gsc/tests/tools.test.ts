@@ -101,6 +101,46 @@ describe("search_analytics", () => {
     });
   });
 
+  it("should pass brandedClassification and webMultimodal to the API", async () => {
+    const querySearchAnalytics = vi.fn(async () => ({
+      rows: [{ keys: ["NON_BRANDED"], clicks: 4, impressions: 90, ctr: 0.04 }],
+    }));
+    const { callTool } = createTestClient(mockClient({ querySearchAnalytics }));
+    const result = await callTool("search_analytics", {
+      siteUrl: "sc-domain:example.com",
+      startDate: "2026-03-01",
+      endDate: "2026-03-31",
+      dimensions: ["brandedClassification"],
+      type: "webMultimodal",
+      filters: [
+        { dimension: "brandedClassification", expression: "NON_BRANDED" },
+      ],
+    });
+
+    expect(querySearchAnalytics).toHaveBeenCalledWith(
+      "sc-domain:example.com",
+      expect.objectContaining({
+        dimensions: ["brandedClassification"],
+        type: "webMultimodal",
+        dimensionFilterGroups: [
+          {
+            groupType: "and",
+            filters: [
+              {
+                dimension: "brandedClassification",
+                operator: "equals",
+                expression: "NON_BRANDED",
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(JSON.parse(result.text).rows[0].brandedClassification).toBe(
+      "NON_BRANDED",
+    );
+  });
+
   it("should return an explanatory note when there are no rows", async () => {
     const { callTool } = createTestClient(
       mockClient({

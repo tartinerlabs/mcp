@@ -6,9 +6,11 @@ import type {
   SearchAnalyticsResponse,
 } from "../google/client.ts";
 import {
+  brandedWithQueryFilterError,
   dateRangeFields,
   filterSchema,
   hasOneDateRange,
+  isBrandedWithoutQueryFilter,
   isStartOnOrBeforeEnd,
   oneDateRangeError,
   SEARCH_TYPES,
@@ -31,6 +33,7 @@ const COMPARE_DIMENSIONS = [
   "country",
   "device",
   "searchAppearance",
+  "brandedClassification",
 ] as const;
 const COMPARISONS = ["previousPeriod", "previousYear"] as const;
 /** The API's maximum rows per request. */
@@ -69,7 +72,15 @@ const inputSchema = z
       .describe("Rows per list (gainers, losers, new, lost)."),
   })
   .refine(hasOneDateRange, oneDateRangeError)
-  .refine(isStartOnOrBeforeEnd, startAfterEndError);
+  .refine(isStartOnOrBeforeEnd, startAfterEndError)
+  .refine(
+    (input) =>
+      isBrandedWithoutQueryFilter({
+        filters: input.filters,
+        dimensions: [input.dimension],
+      }),
+    brandedWithQueryFilterError,
+  );
 
 type CompareInput = z.infer<typeof inputSchema>;
 

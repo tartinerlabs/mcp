@@ -5,9 +5,11 @@ import type {
   SearchAnalyticsResponse,
 } from "../google/client.ts";
 import {
+  brandedWithQueryFilterError,
   dateRangeFields,
   filterSchema,
   hasOneDateRange,
+  isBrandedWithoutQueryFilter,
   isStartOnOrBeforeEnd,
   oneDateRangeError,
   SEARCH_TYPES,
@@ -26,6 +28,7 @@ const DIMENSIONS = [
   "country",
   "device",
   "searchAppearance",
+  "brandedClassification",
 ] as const;
 const AGGREGATION_TYPES = [
   "auto",
@@ -82,6 +85,7 @@ const searchAnalyticsInput = z
   })
   .refine(hasOneDateRange, oneDateRangeError)
   .refine(isStartOnOrBeforeEnd, startAfterEndError)
+  .refine(isBrandedWithoutQueryFilter, brandedWithQueryFilterError)
   .refine(
     (input) =>
       input.aggregationType !== "byProperty" ||

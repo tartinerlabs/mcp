@@ -2,9 +2,11 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import type { GscClientProvider } from "../google/client.ts";
 import {
+  brandedWithQueryFilterError,
   dateRangeFields,
   filterSchema,
   hasOneDateRange,
+  isBrandedWithoutQueryFilter,
   isStartOnOrBeforeEnd,
   oneDateRangeError,
   SEARCH_TYPES,
@@ -65,6 +67,7 @@ const inputSchema = z
   })
   .refine(hasOneDateRange, oneDateRangeError)
   .refine(isStartOnOrBeforeEnd, startAfterEndError)
+  .refine(isBrandedWithoutQueryFilter, brandedWithQueryFilterError)
   .refine((input) => input.minPosition <= input.maxPosition, {
     message: "minPosition must be at or below maxPosition.",
     path: ["minPosition"],

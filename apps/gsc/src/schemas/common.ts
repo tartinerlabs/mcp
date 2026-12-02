@@ -134,6 +134,7 @@ const FILTER_DIMENSIONS = [
   "page",
   "query",
   "searchAppearance",
+  "brandedClassification",
 ] as const;
 const OPERATORS = [
   "equals",
@@ -150,16 +151,48 @@ export const SEARCH_TYPES = [
   "news",
   "discover",
   "googleNews",
+  "webMultimodal",
 ] as const;
 
-export const filterSchema = z.object({
-  dimension: z.enum(FILTER_DIMENSIONS),
-  operator: z.enum(OPERATORS).default("equals"),
-  expression: z
-    .string()
-    .min(1)
-    .max(4096)
-    .describe(
-      "Value to match. country: ISO 3166-1 alpha-3 code (e.g. GBR); device: DESKTOP, MOBILE or TABLET; regex operators use RE2 syntax.",
-    ),
-});
+export const filterSchema = z
+  .object({
+    dimension: z.enum(FILTER_DIMENSIONS),
+    operator: z.enum(OPERATORS).default("equals"),
+    expression: z
+      .string()
+      .min(1)
+      .max(4096)
+      .describe(
+        "Value to match. country: ISO 3166-1 alpha-3 code (e.g. GBR); device: DESKTOP, MOBILE or TABLET; brandedClassification: BRANDED or NON_BRANDED (equals only); regex operators use RE2 syntax.",
+      ),
+  })
+  .refine(
+    (filter) =>
+      filter.dimension !== "brandedClassification" ||
+      (filter.operator === "equals" &&
+        (filter.expression === "BRANDED" ||
+          filter.expression === "NON_BRANDED")),
+    {
+      message:
+        "brandedClassification filters must use equals with BRANDED or NON_BRANDED.",
+      path: ["expression"],
+    },
+  );
+
+/** The API refuses brandedClassification, as a filter or grouping, with a query filter. */
+export function isBrandedWithoutQueryFilter(input: {
+  filters?: readonly { dimension: string }[];
+  dimensions?: readonly string[];
+}): boolean {
+  const filters = input.filters ?? [];
+  return !(
+    filters.some((filter) => filter.dimension === "query") &&
+    (input.dimensions?.includes("brandedClassification") ||
+      filters.some((filter) => filter.dimension === "brandedClassification"))
+  );
+}
+
+export const brandedWithQueryFilterError = {
+  message: "brandedClassification cannot be combined with a query filter.",
+  path: ["filters"],
+};

@@ -137,6 +137,37 @@ describe("input validation", () => {
     ["rowLimit above 25,000", { ...valid, rowLimit: 25001 }, "rowLimit"],
     ["a negative startRow", { ...valid, startRow: -1 }, "startRow"],
     [
+      "a brandedClassification filter with contains",
+      {
+        ...valid,
+        filters: [
+          {
+            dimension: "brandedClassification",
+            operator: "contains",
+            expression: "BRANDED",
+          },
+        ],
+      },
+      "BRANDED or NON_BRANDED",
+    ],
+    [
+      "an unknown brandedClassification value",
+      {
+        ...valid,
+        filters: [{ dimension: "brandedClassification", expression: "brand" }],
+      },
+      "BRANDED or NON_BRANDED",
+    ],
+    [
+      "a brandedClassification dimension with a query filter",
+      {
+        ...valid,
+        dimensions: ["brandedClassification"],
+        filters: [{ dimension: "query", expression: "shoes" }],
+      },
+      "cannot be combined with a query filter",
+    ],
+    [
       "byProperty with a page dimension",
       { ...valid, dimensions: ["page"], aggregationType: "byProperty" },
       "byProperty",
@@ -160,6 +191,15 @@ describe("input validation", () => {
     ["a date dimension", { ...valid, dimension: "date" }, "dimension"],
     ["a limit above 100", { ...valid, limit: 101 }, "limit"],
     [
+      "a brandedClassification dimension with a query filter",
+      {
+        ...valid,
+        dimension: "brandedClassification",
+        filters: [{ dimension: "query", expression: "shoes" }],
+      },
+      "cannot be combined with a query filter",
+    ],
+    [
       "a dateRange together with explicit dates",
       { ...valid, dateRange: "last7Days" },
       "either dateRange or both",
@@ -179,6 +219,17 @@ describe("input validation", () => {
     ],
     ["a country dimension", { ...valid, dimension: "country" }, "dimension"],
     ["zero minImpressions", { ...valid, minImpressions: 0 }, "minImpressions"],
+    [
+      "a brandedClassification filter with a query filter",
+      {
+        ...valid,
+        filters: [
+          { dimension: "brandedClassification", expression: "BRANDED" },
+          { dimension: "query", operator: "contains", expression: "shoes" },
+        ],
+      },
+      "cannot be combined with a query filter",
+    ],
   ])(
     "should reject %s for find_opportunities",
     async (_label, args, expected) => {
