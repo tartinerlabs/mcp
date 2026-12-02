@@ -1,17 +1,11 @@
-import { isAPIError } from "better-auth/api";
-import type { auth as appAuth } from "../lib/auth.ts";
 import {
   BingApiError,
   CredentialsError,
   NetworkError,
   UnexpectedResponseError,
 } from "../utils/errors.ts";
-import { logger } from "../utils/logger.ts";
 
-/** The Better Auth instance; a type only, so importing this file never opens the database. */
-export type BingAuth = typeof appAuth;
-
-/** The WCF JSON endpoint; the host is still being confirmed, so it lives only here. */
+/** The WCF JSON endpoint. */
 export const BING_API = "https://ssl.bing.com/webmaster/api.svc/json";
 const TIMEOUT_MS = 30_000;
 
@@ -83,7 +77,7 @@ export interface BingTrafficStats {
   AvgClickPosition?: number;
 }
 
-/** The Bing Webmaster operations the MCP tools depend on. */
+/** The Bing Webmaster operations the commands depend on. */
 export interface BingClient {
   getUserSites(): Promise<BingSite[]>;
   getUrlInfo(siteUrl: string, url: string): Promise<BingUrlInfo>;
@@ -95,8 +89,8 @@ export interface BingClient {
 }
 
 /**
- * Resolves the client lazily, inside each tool call, so the server starts
- * without credentials and auth failures surface as tool errors.
+ * Resolves the client lazily, inside each command, so `--help` works without
+ * an API key and a missing key is reported like any other error.
  */
 export type BingClientProvider = () => BingClient | Promise<BingClient>;
 
@@ -113,11 +107,34 @@ export function toIsoDate(value: unknown): string | null {
   return Number.isNaN(date.getTime()) ? value : date.toISOString();
 }
 
-/** A client that sends the access token as a bearer header, never as an `apikey` query parameter. */
+/** Replaces every occurrence of the key in text that Bing sent back. */
+function hideKey(data: unknown, apiKey: string): unknown {
+  if (typeof data !== "object" || data === null || Array.isArray(data)) {
+    return data;
+  }
+  return Object.fromEntries(
+    Object.entries(data).map(([name, value]) => [
+      name,
+      typeof value === "string" ? value.replaceAll(apiKey, "[hidden]") : value,
+    ]),
+  );
+}
+
+/**
+ * A client for the account that owns the API key. Bing only accepts the key
+ * as the `apikey` query parameter, so request URLs are secret: they are never
+ * put into an error, and the key is blanked in anything Bing echoes back.
+ */
 export function createBingClient(
-  accessToken: string,
+  apiKey = process.env.BING_API_KEY,
   fetchImpl?: typeof fetch,
 ): BingClient {
+  if (!apiKey) {
+    throw new CredentialsError(
+      "BING_API_KEY is not set. Generate a key in Bing Webmaster Tools (Settings, API Access).",
+    );
+  }
+  const key = apiKey;
   const send = fetchImpl ?? fetch;
 
   async function call<T>(
@@ -128,19 +145,19 @@ export function createBingClient(
     for (const [name, value] of Object.entries(query)) {
       url.searchParams.set(name, value);
     }
+    url.searchParams.set("apikey", key);
     const response = await send(url, {
-      headers: {
-        authorization: `Bearer ${accessToken}`,
-        accept: "application/json",
-      },
+      headers: { accept: "application/json" },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     }).catch((error: unknown) => {
+      // Keep only the error code: a fetch error's message can hold the URL.
       if (error instanceof TypeError) {
-        throw new NetworkError("fetch failed", { cause: error });
+        const code = (error.cause as { code?: unknown } | undefined)?.code;
+        throw new NetworkError("fetch failed", { cause: { code } });
       }
       throw error;
     });
-    const data: unknown = await response.json().catch(() => undefined);
+    const data = hideKey(await response.json().catch(() => undefined), key);
     if (!response.ok) throw new BingApiError(response.status, data);
     // Success is `{"d": ...}`; a fault can also arrive with HTTP 200.
     if (typeof data !== "object" || data === null || !("d" in data)) {
@@ -170,47 +187,4 @@ export function createBingClient(
       list<BingTrafficStats>("GetQueryStats", siteUrl),
     getPageStats: (siteUrl) => list<BingTrafficStats>("GetPageStats", siteUrl),
   };
-}
-
-/** A Bing Webmaster client acting as the given Better Auth user. */
-export async function getUserBingClient(
-  userId: string,
-  auth: BingAuth,
-  connectUrl: string,
-): Promise<BingClient> {
-  const { internalAdapter } = await auth.$context;
-  const account = (await internalAdapter.findAccounts(userId))
-    .filter((candidate) => candidate.providerId === "bing")
-    .sort(
-      (a, b) =>
-        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-    )[0];
-  if (!account) {
-    throw new CredentialsError(
-      `No Bing account is connected. Connect Bing at ${connectUrl}, then retry.`,
-    );
-  }
-
-  let accessToken: string | undefined;
-  try {
-    // Refreshes the token first when it has expired.
-    ({ accessToken } = await auth.api.getAccessToken({
-      body: { accountId: account.id, userId },
-    }));
-  } catch (error) {
-    if (isAPIError(error)) {
-      logger.warn(
-        { statusCode: error.statusCode, code: error.body?.code },
-        "Bing access token unavailable",
-      );
-      throw new CredentialsError(
-        `Bing access could not be renewed: the connection may have expired or been revoked. Reconnect Bing at ${connectUrl}.`,
-      );
-    }
-    throw error;
-  }
-  if (!accessToken) {
-    throw new CredentialsError("No Bing access token is stored.");
-  }
-  return createBingClient(accessToken);
 }

@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { BING_API, createBingClient, toIsoDate } from "../src/bing/client.ts";
 import {
   BingApiError,
+  CredentialsError,
+  classifyError,
   NetworkError,
   UnexpectedResponseError,
 } from "../src/utils/errors.ts";
@@ -11,24 +13,24 @@ function stubFetch(response: Response) {
 }
 
 describe("createBingClient", () => {
-  it("should send the token as a bearer header and never as an apikey parameter", async () => {
+  it("should refuse to start without an API key", () => {
+    expect(() => createBingClient("")).toThrow(CredentialsError);
+  });
+
+  it("should send the key as the apikey parameter and no authorization header", async () => {
     const fetch = stubFetch(Response.json({ d: [{ Url: "https://a.com/" }] }));
-    const client = createBingClient("tok-123", fetch);
+    const client = createBingClient("key-123", fetch);
     expect(await client.getUserSites()).toEqual([{ Url: "https://a.com/" }]);
 
     const url = fetch.mock.calls[0]?.[0] as URL;
     const init = fetch.mock.calls[0]?.[1] as RequestInit;
-    expect(url.href).toBe(`${BING_API}/GetUserSites`);
-    expect(url.searchParams.has("apikey")).toBe(false);
-    expect(url.href).not.toContain("tok-123");
-    expect((init.headers as Record<string, string>).authorization).toBe(
-      "Bearer tok-123",
-    );
+    expect(url.href).toBe(`${BING_API}/GetUserSites?apikey=key-123`);
+    expect(init.headers).toEqual({ accept: "application/json" });
   });
 
   it("should pass siteUrl and url as query parameters", async () => {
     const fetch = stubFetch(Response.json({ d: { Url: "x" } }));
-    await createBingClient("t", fetch).getUrlInfo(
+    await createBingClient("test-key", fetch).getUrlInfo(
       "https://a.com/",
       "https://a.com/p?q=1",
     );
@@ -37,6 +39,7 @@ describe("createBingClient", () => {
     expect(Object.fromEntries(url.searchParams)).toEqual({
       siteUrl: "https://a.com/",
       url: "https://a.com/p?q=1",
+      apikey: "test-key",
     });
   });
 
@@ -51,10 +54,10 @@ describe("createBingClient", () => {
     async (name, method) => {
       const fetch = stubFetch(Response.json({ d: null }));
       expect(
-        await createBingClient("t", fetch)[name]("https://a.com/"),
+        await createBingClient("test-key", fetch)[name]("https://a.com/"),
       ).toEqual([]);
       expect(String(fetch.mock.calls[0]?.[0])).toBe(
-        `${BING_API}/${method}?siteUrl=https%3A%2F%2Fa.com%2F`,
+        `${BING_API}/${method}?siteUrl=https%3A%2F%2Fa.com%2F&apikey=test-key`,
       );
     },
   );
@@ -62,7 +65,7 @@ describe("createBingClient", () => {
   it("should throw BingApiError with the fault body", async () => {
     const body = { ErrorCode: 14, Message: "Not authorized" };
     const error = await createBingClient(
-      "t",
+      "test-key",
       stubFetch(Response.json(body, { status: 403 })),
     )
       .getUserSites()
@@ -73,7 +76,7 @@ describe("createBingClient", () => {
 
   it("should treat a fault delivered with HTTP 200 as an error", async () => {
     const error = await createBingClient(
-      "t",
+      "test-key",
       stubFetch(Response.json({ ErrorCode: 3, Message: "Invalid" })),
     )
       .getUserSites()
@@ -82,7 +85,10 @@ describe("createBingClient", () => {
   });
 
   it("should reject a success body that is not JSON", async () => {
-    const error = await createBingClient("t", stubFetch(new Response("<html>")))
+    const error = await createBingClient(
+      "test-key",
+      stubFetch(new Response("<html>")),
+    )
       .getUserSites()
       .catch((e: unknown) => e);
     expect(error).toBeInstanceOf(UnexpectedResponseError);
@@ -92,10 +98,52 @@ describe("createBingClient", () => {
     const fetch = vi
       .fn<typeof globalThis.fetch>()
       .mockRejectedValue(new TypeError("Network connection lost."));
-    const error = await createBingClient("t", fetch)
+    const error = await createBingClient("test-key", fetch)
       .getUserSites()
       .catch((e: unknown) => e);
     expect(error).toBeInstanceOf(NetworkError);
+  });
+
+  it("should keep the key out of every error", async () => {
+    const key = "secret-key-123";
+    const fault = await createBingClient(
+      key,
+      stubFetch(
+        Response.json(
+          { ErrorCode: 8, Message: `Bad parameter apikey=${key}` },
+          { status: 400 },
+        ),
+      ),
+    )
+      .getUserSites()
+      .catch((e: unknown) => e);
+    const network = await createBingClient(
+      key,
+      vi.fn<typeof globalThis.fetch>().mockRejectedValue(
+        new TypeError(
+          `fetch failed for ${BING_API}/GetUserSites?apikey=${key}`,
+          {
+            cause: Object.assign(new Error(`connect ${key}`), {
+              code: "ECONNRESET",
+            }),
+          },
+        ),
+      ),
+    )
+      .getUserSites()
+      .catch((e: unknown) => e);
+
+    for (const error of [fault, network]) {
+      const seen = [
+        (error as Error).message,
+        JSON.stringify((error as BingApiError).data ?? null),
+        String(((error as Error).cause as Error | undefined)?.message),
+        classifyError(error).message,
+      ].join(" ");
+      expect(seen).not.toContain(key);
+    }
+    expect(classifyError(fault).message).toContain("apikey=[hidden]");
+    expect(classifyError(network).message).toContain("ECONNRESET");
   });
 });
 
