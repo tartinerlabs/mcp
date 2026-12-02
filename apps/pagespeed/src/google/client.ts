@@ -57,7 +57,7 @@ export interface LighthouseResult {
   audits: Record<string, LighthouseAudit>;
 }
 
-/** The parts of a PageSpeed Insights v5 response the tools read. */
+/** The parts of a PageSpeed Insights v5 response the commands read. */
 export interface PagespeedResponse {
   id?: string;
   analysisUTCTimestamp?: string;
@@ -120,7 +120,7 @@ export interface CruxHistoryResponse {
   };
 }
 
-/** The Google API operations the MCP tools depend on. */
+/** The Google API operations the commands depend on. */
 export interface PageSpeedClient {
   runPagespeed(params: RunPagespeedParams): Promise<PagespeedResponse>;
   queryRecord(
@@ -134,8 +134,8 @@ export interface PageSpeedClient {
 }
 
 /**
- * Resolves the client lazily, inside each tool call, so a missing API key
- * surfaces as a tool error rather than an HTTP error.
+ * Resolves the client lazily, inside each command, so `--help` works without
+ * an API key and a missing key is reported like any other error.
  */
 export type PageSpeedClientProvider = () =>
   | PageSpeedClient
@@ -144,7 +144,7 @@ export type PageSpeedClientProvider = () =>
 const PAGESPEED_URL =
   "https://www.googleapis.com/pagespeedonline/v5/runPagespeed";
 const CRUX_URL = "https://chromeuxreport.googleapis.com/v1/records";
-// A Lighthouse run usually takes 10-30 s; stay well inside Vercel's function limit.
+// A Lighthouse run usually takes 10-30 s, and up to a minute for slow pages.
 const PAGESPEED_TIMEOUT_MS = 120_000;
 const CRUX_TIMEOUT_MS = 30_000;
 
@@ -167,7 +167,7 @@ export function createPageSpeedClient(
 ): PageSpeedClient {
   if (!apiKey) {
     throw new ConfigurationError(
-      "The server has no GOOGLE_API_KEY configured for PageSpeed Insights and the Chrome UX Report.",
+      "GOOGLE_API_KEY is not set. Create a Google API key with the PageSpeed Insights API and the Chrome UX Report API enabled.",
     );
   }
 

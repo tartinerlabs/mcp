@@ -1,6 +1,3 @@
-import type { CallToolResult } from "@modelcontextprotocol/server";
-import { logger } from "./logger.ts";
-
 type ErrorKind =
   | "invalid_input"
   | "permission"
@@ -10,7 +7,7 @@ type ErrorKind =
   | "network"
   | "unexpected";
 
-/** Thrown when the server itself is missing configuration, such as GOOGLE_API_KEY. */
+/** Thrown when the tool is missing configuration, such as GOOGLE_API_KEY. */
 export class ConfigurationError extends Error {
   override name = "ConfigurationError";
 }
@@ -149,7 +146,7 @@ export function classifyError(error: unknown): ClassifiedError {
         ...base,
         kind: "permission",
         message:
-          "The server's Google API key was rejected: it is invalid, restricted, or the PageSpeed Insights / Chrome UX Report API is not enabled for its Google Cloud project.",
+          "Google rejected the API key in GOOGLE_API_KEY: it is invalid, restricted, or the PageSpeed Insights / Chrome UX Report API is not enabled for its Google Cloud project.",
       };
     }
     if (status === 400) {
@@ -195,28 +192,6 @@ export function classifyError(error: unknown): ClassifiedError {
 
   return {
     kind: "unexpected",
-    message:
-      "Unexpected error while calling Google. Check the server logs for details.",
-  };
-}
-
-/** Convert an error into an MCP tool result with `isError: true`, logging only non-sensitive fields. */
-export function toToolError(tool: string, error: unknown): CallToolResult {
-  const classified = classifyError(error);
-  logger.warn(
-    {
-      tool,
-      kind: classified.kind,
-      status: classified.status,
-      reason: classified.reason,
-      errorName: error instanceof Error ? error.name : typeof error,
-    },
-    "tool call failed",
-  );
-  return {
-    isError: true,
-    content: [
-      { type: "text", text: `[${classified.kind}] ${classified.message}` },
-    ],
+    message: "Unexpected error while calling Google.",
   };
 }
