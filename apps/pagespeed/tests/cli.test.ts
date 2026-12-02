@@ -1,12 +1,66 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import pkg from "../package.json" with { type: "json" };
+import { createProgram } from "../src/cli.ts";
 import type {
   CruxHistoryResponse,
   CruxRecordResponse,
   LighthouseResult,
+  PageSpeedClient,
+  PageSpeedClientProvider,
 } from "../src/google/client.ts";
-import { GoogleApiError } from "../src/utils/errors.ts";
-import { createTestClient, mockClient } from "./helpers.ts";
+import { ConfigurationError, GoogleApiError } from "../src/utils/errors.ts";
+
+/** Runs the CLI against a client provider, capturing stdout, stderr and the exit code. */
+async function runWith(args: string[], getClient: PageSpeedClientProvider) {
+  let stderr = "";
+  let stdout = "";
+  const program = createProgram(getClient);
+  for (const command of [program, ...program.commands]) {
+    command.exitOverride().configureOutput({
+      writeOut: (text) => {
+        stdout += text;
+      },
+      writeErr: (text) => {
+        stderr += text;
+      },
+    });
+  }
+  const exitCode = await program
+    .parseAsync(args, { from: "user" })
+    .then(() => process.exitCode ?? 0)
+    .catch((error: { exitCode?: number }) => error.exitCode ?? 1);
+  stdout += vi
+    .mocked(console.log)
+    .mock.calls.map(([text]) => text)
+    .join("\n");
+  return { exitCode, stdout, stderr };
+}
+
+/** Runs the CLI with a mocked client. */
+function run(args: string[], client: Partial<PageSpeedClient> = {}) {
+  const notMocked = () => Promise.reject(new Error("not mocked"));
+  return runWith(args, () => ({
+    runPagespeed: notMocked,
+    queryRecord: notMocked,
+    queryHistoryRecord: notMocked,
+    ...client,
+  }));
+}
+
+/** A provider for a machine with no GOOGLE_API_KEY. */
+const noKey: PageSpeedClientProvider = () => {
+  throw new ConfigurationError("GOOGLE_API_KEY is not set.");
+};
+
+beforeEach(() => {
+  vi.spyOn(console, "log").mockImplementation(() => {});
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  process.exitCode = undefined;
+});
 
 // Trimmed from Lighthouse 13.5's sample report (core/test/results/sample_v2.json).
 const lighthouseResult: LighthouseResult = JSON.parse(
@@ -76,15 +130,143 @@ const history: CruxHistoryResponse = {
   },
 };
 
-describe("pagespeed_analyze", () => {
+describe("program", () => {
+  it("should print its version", async () => {
+    const result = await run(["--version"]);
+    expect(result).toMatchObject({ exitCode: 0, stdout: `${pkg.version}\n` });
+  });
+
+  it("should offer exactly the three commands", () => {
+    const names = createProgram(noKey).commands.map((command) =>
+      command.name(),
+    );
+    expect(names.sort()).toEqual(["analyze", "crux", "crux-history"]);
+  });
+
+  it("should show help without an API key", async () => {
+    const result = await runWith(["--help"], noKey);
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).toContain("GOOGLE_API_KEY");
+  });
+
+  it("should report a missing API key and exit with code 1", async () => {
+    const result = await runWith(
+      ["crux", "--origin", "https://example.com"],
+      noKey,
+    );
+    expect(result).toMatchObject({
+      exitCode: 1,
+      stdout: "",
+      stderr: expect.stringContaining(
+        "[unavailable] GOOGLE_API_KEY is not set.",
+      ),
+    });
+  });
+});
+
+describe("input validation", () => {
+  it.each([
+    ["a non-URL", ["example.com"], "http:// or https:// URL"],
+    ["an ftp URL", ["ftp://example.com/"], "http:// or https:// URL"],
+    [
+      "an unknown strategy",
+      ["https://example.com/", "--strategy", "tablet"],
+      "strategy",
+    ],
+    [
+      "an unknown category",
+      ["https://example.com/", "--categories", "pwa"],
+      "categories",
+    ],
+    [
+      "a duplicated category",
+      ["https://example.com/", "--categories", "seo", "seo"],
+      "only once",
+    ],
+    [
+      "max-findings above 50",
+      ["https://example.com/", "--max-findings", "51"],
+      "maxFindings",
+    ],
+    [
+      "a max-findings that is not a number",
+      ["https://example.com/", "--max-findings", "ten"],
+      "maxFindings",
+    ],
+  ])("should reject %s for analyze", async (_label, args, expected) => {
+    const runPagespeed = vi.fn();
+    const result = await run(["analyze", ...args], { runPagespeed });
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain("[invalid_input]");
+    expect(result.stderr).toContain(expected);
+    expect(runPagespeed).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["neither url nor origin", [], "exactly one of url or origin"],
+    [
+      "both url and origin",
+      ["--url", "https://example.com/a", "--origin", "https://example.com"],
+      "exactly one of url or origin",
+    ],
+    [
+      "an origin with a path",
+      ["--origin", "https://example.com/blog"],
+      "scheme and host only",
+    ],
+    [
+      "an origin with a query",
+      ["--origin", "https://example.com/?a=1"],
+      "scheme and host only",
+    ],
+    [
+      "an unknown form factor",
+      ["--origin", "https://example.com", "--form-factor", "WATCH"],
+      "formFactor",
+    ],
+    [
+      "an unknown metric",
+      ["--origin", "https://example.com", "--metrics", "first_input_delay"],
+      "metrics",
+    ],
+  ])("should reject %s for crux", async (_label, args, expected) => {
+    const result = await run(["crux", ...args]);
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain("[invalid_input]");
+    expect(result.stderr).toContain(expected);
+  });
+
+  it.each([
+    ["zero weeks", "0"],
+    ["more than 40 weeks", "41"],
+  ])("should reject %s for crux-history", async (_label, weeks) => {
+    const result = await run([
+      "crux-history",
+      "--origin",
+      "https://example.com",
+      "--weeks",
+      weeks,
+    ]);
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain("weeks");
+  });
+});
+
+describe("analyze", () => {
   it("should request the given strategy and categories", async () => {
     const runPagespeed = vi.fn().mockResolvedValue({ lighthouseResult });
-    const { callTool } = createTestClient(mockClient({ runPagespeed }));
-    await callTool("pagespeed_analyze", {
-      url: "https://example.com/",
-      strategy: "desktop",
-      categories: ["performance", "seo"],
-    });
+    await run(
+      [
+        "analyze",
+        "https://example.com/",
+        "--strategy",
+        "desktop",
+        "--categories",
+        "performance",
+        "seo",
+      ],
+      { runPagespeed },
+    );
     expect(runPagespeed).toHaveBeenCalledWith({
       url: "https://example.com/",
       strategy: "desktop",
@@ -94,8 +276,7 @@ describe("pagespeed_analyze", () => {
 
   it("should default to mobile and performance only", async () => {
     const runPagespeed = vi.fn().mockResolvedValue({ lighthouseResult });
-    const { callTool } = createTestClient(mockClient({ runPagespeed }));
-    await callTool("pagespeed_analyze", { url: "https://example.com/" });
+    await run(["analyze", "https://example.com/"], { runPagespeed });
     expect(runPagespeed).toHaveBeenCalledWith({
       url: "https://example.com/",
       strategy: "mobile",
@@ -105,14 +286,20 @@ describe("pagespeed_analyze", () => {
 
   it("should summarise scores, lab metrics and the costliest failing audits", async () => {
     const runPagespeed = vi.fn().mockResolvedValue({ lighthouseResult });
-    const { callTool } = createTestClient(mockClient({ runPagespeed }));
-    const result = await callTool("pagespeed_analyze", {
-      url: "https://example.com/",
-      categories: ["performance", "seo"],
-      maxFindings: 4,
-    });
-    expect(result.isError).toBe(false);
-    const body = JSON.parse(result.text);
+    const result = await run(
+      [
+        "analyze",
+        "https://example.com/",
+        "--categories",
+        "performance",
+        "seo",
+        "--max-findings",
+        "4",
+      ],
+      { runPagespeed },
+    );
+    expect(result.exitCode).toBe(0);
+    const body = JSON.parse(result.stdout);
     expect(body.strategy).toBe("mobile");
     expect(body.lighthouseVersion).toBe("13.5.0");
     expect(body.scores).toEqual({ performance: 32, seo: 75 });
@@ -145,13 +332,13 @@ describe("pagespeed_analyze", () => {
 
   it("should report a missing Lighthouse result as unexpected", async () => {
     const runPagespeed = vi.fn().mockResolvedValue({});
-    const { callTool } = createTestClient(mockClient({ runPagespeed }));
-    const result = await callTool("pagespeed_analyze", {
-      url: "https://example.com/",
+    const result = await run(["analyze", "https://example.com/"], {
+      runPagespeed,
     });
-    expect(result).toEqual({
-      isError: true,
-      text: expect.stringContaining("[unexpected]"),
+    expect(result).toMatchObject({
+      exitCode: 1,
+      stdout: "",
+      stderr: expect.stringContaining("[unexpected]"),
     });
   });
 
@@ -165,24 +352,22 @@ describe("pagespeed_analyze", () => {
         },
       },
     });
-    const { callTool } = createTestClient(mockClient({ runPagespeed }));
-    const result = await callTool("pagespeed_analyze", {
-      url: "https://example.com/",
+    const result = await run(["analyze", "https://example.com/"], {
+      runPagespeed,
     });
-    expect(result.isError).toBe(true);
-    expect(result.text).toContain("[unexpected]");
-    expect(result.text).toContain("FAILED_DOCUMENT_REQUEST");
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain("[unexpected]");
+    expect(result.stderr).toContain("FAILED_DOCUMENT_REQUEST");
   });
 });
 
-describe("crux_query", () => {
+describe("crux", () => {
   it("should query an origin with the default metrics", async () => {
     const queryRecord = vi.fn().mockResolvedValue(record);
-    const { callTool } = createTestClient(mockClient({ queryRecord }));
-    await callTool("crux_query", {
-      origin: "https://Example.com/",
-      formFactor: "PHONE",
-    });
+    await run(
+      ["crux", "--origin", "https://Example.com/", "--form-factor", "PHONE"],
+      { queryRecord },
+    );
     expect(queryRecord).toHaveBeenCalledWith(
       { origin: "https://example.com" },
       {
@@ -200,11 +385,10 @@ describe("crux_query", () => {
 
   it("should rate each p75 by the histogram's thresholds", async () => {
     const queryRecord = vi.fn().mockResolvedValue(record);
-    const { callTool } = createTestClient(mockClient({ queryRecord }));
-    const result = await callTool("crux_query", {
-      url: "https://example.com/page",
+    const result = await run(["crux", "--url", "https://example.com/page"], {
+      queryRecord,
     });
-    const body = JSON.parse(result.text);
+    const body = JSON.parse(result.stdout);
     expect(body.collectionPeriod).toEqual({
       firstDate: "2026-09-20",
       lastDate: "2026-10-17",
@@ -256,11 +440,10 @@ describe("crux_query", () => {
       },
     };
     const queryRecord = vi.fn().mockResolvedValue(onThresholds);
-    const { callTool } = createTestClient(mockClient({ queryRecord }));
-    const result = await callTool("crux_query", {
-      url: "https://example.com/page",
+    const result = await run(["crux", "--url", "https://example.com/page"], {
+      queryRecord,
     });
-    const body = JSON.parse(result.text);
+    const body = JSON.parse(result.stdout);
     expect(body.metrics.largest_contentful_paint.rating).toBe("good");
     expect(body.metrics.interaction_to_next_paint.rating).toBe(
       "needs_improvement",
@@ -278,25 +461,31 @@ describe("crux_query", () => {
         },
       }),
     );
-    const { callTool } = createTestClient(mockClient({ queryRecord }));
-    const result = await callTool("crux_query", {
-      url: "https://example.com/rare-page",
-    });
-    expect(result.isError).toBe(true);
-    expect(result.text).toContain("[not_found]");
-    expect(result.text).toContain("Try the origin");
+    const result = await run(
+      ["crux", "--url", "https://example.com/rare-page"],
+      { queryRecord },
+    );
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain("[not_found]");
+    expect(result.stderr).toContain("Try the origin");
   });
 });
 
-describe("crux_history", () => {
+describe("crux-history", () => {
   it("should pass weeks as collectionPeriodCount", async () => {
     const queryHistoryRecord = vi.fn().mockResolvedValue(history);
-    const { callTool } = createTestClient(mockClient({ queryHistoryRecord }));
-    await callTool("crux_history", {
-      origin: "https://example.com",
-      weeks: 3,
-      metrics: ["largest_contentful_paint"],
-    });
+    await run(
+      [
+        "crux-history",
+        "--origin",
+        "https://example.com",
+        "--weeks",
+        "3",
+        "--metrics",
+        "largest_contentful_paint",
+      ],
+      { queryHistoryRecord },
+    );
     expect(queryHistoryRecord).toHaveBeenCalledWith(
       { origin: "https://example.com" },
       {
@@ -309,11 +498,11 @@ describe("crux_history", () => {
 
   it("should return weekly p75s with numeric CLS and nulls for gaps", async () => {
     const queryHistoryRecord = vi.fn().mockResolvedValue(history);
-    const { callTool } = createTestClient(mockClient({ queryHistoryRecord }));
-    const result = await callTool("crux_history", {
-      origin: "https://example.com",
-    });
-    expect(JSON.parse(result.text)).toEqual({
+    const result = await run(
+      ["crux-history", "--origin", "https://example.com"],
+      { queryHistoryRecord },
+    );
+    expect(JSON.parse(result.stdout)).toEqual({
       key: { origin: "https://example.com" },
       weekEnding: ["2026-10-03", "2026-10-10", "2026-10-17"],
       p75s: {

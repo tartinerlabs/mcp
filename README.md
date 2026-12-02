@@ -4,7 +4,7 @@ An unofficial [Model Context Protocol](https://modelcontextprotocol.io) (MCP) se
 
 The server runs as a stateless Streamable HTTP endpoint on Vercel. MCP clients connect with nothing but its URL, `https://<your-domain>/mcp`: on first use the client opens a browser, you sign in with Google and approve the client, and every tool call then runs as **your** Google account. Nothing needs to run on your machine.
 
-This repository is a pnpm workspace: the Search Console server lives in `apps/gsc`, a second server for PageSpeed Insights and the Chrome UX Report lives in `apps/pagespeed` (see [PageSpeed Insights server](#pagespeed-insights-server)), and a third for read-only Bing Webmaster Tools access lives in `apps/bing` (see [Bing Webmaster Tools server](#bing-webmaster-tools-server)). Three command-line tools run on your own machine: IndexNow URL submission in `apps/index-now` (see [IndexNow CLI](#indexnow-cli)), App Store Connect access in `apps/asc` (see [App Store Connect CLI](#app-store-connect-cli)) and App Store keyword and rank checks in `apps/aso` (see [ASO CLI](#aso-cli)). Shared auth and HTTP code is in `packages/core`.
+This repository is a pnpm workspace: the Search Console server lives in `apps/gsc`, and a second for read-only Bing Webmaster Tools access lives in `apps/bing` (see [Bing Webmaster Tools server](#bing-webmaster-tools-server)). Four command-line tools run on your own machine: PageSpeed Insights and the Chrome UX Report in `apps/pagespeed` (see [PageSpeed CLI](#pagespeed-cli)), IndexNow URL submission in `apps/index-now` (see [IndexNow CLI](#indexnow-cli)), App Store Connect access in `apps/asc` (see [App Store Connect CLI](#app-store-connect-cli)) and App Store keyword and rank checks in `apps/aso` (see [ASO CLI](#aso-cli)). Shared auth and HTTP code is in `packages/core`.
 
 > This project is not affiliated with, endorsed by or supported by Google. "Google" and "Search Console" are trademarks of Google LLC.
 
@@ -192,24 +192,30 @@ Generic client configuration (untested; key names vary between clients):
 
 The client must support OAuth with Client ID Metadata Documents.
 
-## PageSpeed Insights server
+## PageSpeed CLI
 
-`apps/pagespeed` is a second MCP server with the same sign-in, endpoint and deployment model. Signing in with Google only identifies you: it requests no extra Google scopes. The tools call Google with the server's own API key.
+`apps/pagespeed` is a command-line tool, not an MCP server. It reads lab results from PageSpeed Insights and real-user Core Web Vitals from the Chrome UX Report. It has no sign-in and no database: it calls Google with your own API key.
 
-| Tool | What it does |
+| Command | What it does |
 | --- | --- |
-| `ping` | Checks that the server is running. |
-| `pagespeed_analyze` | Runs Lighthouse on a public URL through PageSpeed Insights: category scores, lab metrics and the costliest failing audits. Lab data from one emulated load. |
-| `crux_query` | Real-user Core Web Vitals from the Chrome UX Report for a URL or origin over the last 28 days: the 75th percentile, its rating and the share of page loads in each band. |
-| `crux_history` | Weekly trend of the 75th percentile from the CrUX History API, up to 40 weeks. |
+| `analyze <url>` | Runs Lighthouse on a public URL through PageSpeed Insights: category scores, lab metrics and the costliest failing audits. Lab data from one emulated load. Takes `--strategy` (`mobile` or `desktop`, default `mobile`), `--categories` (`performance`, `accessibility`, `best-practices`, `seo`; default `performance`) and `--max-findings` (1 to 50, default 10). |
+| `crux` | Real-user Core Web Vitals from the Chrome UX Report for a URL or origin over the last 28 days: the 75th percentile, its rating and the share of page loads in each band. |
+| `crux-history` | Weekly trend of the 75th percentile from the CrUX History API. Takes `--weeks` (1 to 40, default 25). |
 
-Setup differs from the Search Console server in three ways:
+`crux` and `crux-history` take exactly one of `--url` or `--origin`, plus `--form-factor` (`PHONE`, `DESKTOP` or `TABLET`; default all devices) and `--metrics`. Give the URL before `--categories`, which takes several values.
 
-1. In the Google Cloud project, enable the **PageSpeed Insights API** and the **Chrome UX Report API**, then create an API key restricted to those two APIs. The Google OAuth client still needs no extra scopes.
-2. Create a separate Vercel project with *Root Directory* `apps/pagespeed`, with its own Neon database (migrations in `apps/pagespeed/drizzle/`).
-3. Set the same environment variables as above, plus `GOOGLE_API_KEY`. The key is sent in the `x-goog-api-key` header.
+In a Google Cloud project, enable the **PageSpeed Insights API** and the **Chrome UX Report API**, then create an API key restricted to those two APIs. Set it as `GOOGLE_API_KEY`; there is no flag for it, so it stays out of your shell history. The key is sent in the `x-goog-api-key` header, never in a URL.
 
 The Chrome UX Report API allows 150 queries per minute per Google Cloud project. Pages without enough Chrome traffic have no CrUX data, which is reported as `[not_found]`.
+
+The result is printed as JSON on stdout. Errors go to stderr, and a failure exits with code 1. Build it, then run it:
+
+```sh
+pnpm --filter @tartinerlabs/pagespeed build
+node apps/pagespeed/dist/index.js analyze https://example.com --categories performance seo
+node apps/pagespeed/dist/index.js crux --origin https://example.com --form-factor PHONE
+node apps/pagespeed/dist/index.js crux-history --origin https://example.com --weeks 12
+```
 
 ## IndexNow CLI
 

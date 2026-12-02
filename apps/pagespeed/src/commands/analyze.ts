@@ -1,13 +1,12 @@
-import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import type {
   Category,
   LighthouseAudit,
   LighthouseResult,
-  PageSpeedClientProvider,
+  PageSpeedClient,
 } from "../google/client.ts";
 import { httpUrlSchema } from "../schemas/common.ts";
-import { toToolError, UnexpectedResponseError } from "../utils/errors.ts";
+import { UnexpectedResponseError } from "../utils/errors.ts";
 
 const CATEGORIES = [
   "performance",
@@ -20,7 +19,7 @@ const CATEGORIES = [
 const SCORED_MODES = new Set(["binary", "numeric", "metricSavings"]);
 const PASSING_SCORE = 0.9;
 
-const inputSchema = z.object({
+export const analyzeSchema = z.object({
   url: httpUrlSchema.describe("The page to analyse."),
   strategy: z
     .enum(["mobile", "desktop"])
@@ -34,7 +33,7 @@ const inputSchema = z.object({
       message: "Each category may appear only once.",
     })
     .describe("Lighthouse categories to run (default performance only)."),
-  maxFindings: z
+  maxFindings: z.coerce
     .number()
     .int()
     .min(1)
@@ -129,57 +128,28 @@ function summariseLighthouse(
   };
 }
 
-export function registerPagespeedTool(
-  server: McpServer,
-  getClient: PageSpeedClientProvider,
-): void {
-  server.registerTool(
-    "pagespeed_analyze",
-    {
-      title: "Analyse a page with PageSpeed Insights",
-      description:
-        "Run Lighthouse on a public URL through PageSpeed Insights and return lab results: category scores (0-100), " +
-        "lab metrics (LCP, CLS, TBT, FCP, Speed Index) and the failing audits per category, ranked by estimated savings. " +
-        "A run takes 10-60 seconds. This is lab data from one emulated load; for real-user Core Web Vitals use crux_query.",
-      inputSchema,
-      annotations: {
-        readOnlyHint: true,
-        idempotentHint: false,
-        openWorldHint: true,
-      },
-    },
-    async ({ url, strategy, categories, maxFindings }) => {
-      try {
-        const response = await (await getClient()).runPagespeed({
-          url,
-          strategy,
-          categories,
-        });
-        if (!response.lighthouseResult) {
-          throw new UnexpectedResponseError(
-            "PageSpeed Insights returned no Lighthouse result for this URL. Retry later.",
-          );
-        }
-        const { runtimeError } = response.lighthouseResult;
-        if (runtimeError) {
-          throw new UnexpectedResponseError(
-            `Lighthouse could not analyse this URL (${runtimeError.code}): ${runtimeError.message}`,
-          );
-        }
-        const result = {
-          strategy,
-          ...summariseLighthouse(
-            response.lighthouseResult,
-            categories,
-            maxFindings,
-          ),
-        };
-        return {
-          content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
-        };
-      } catch (error) {
-        return toToolError("pagespeed_analyze", error);
-      }
-    },
-  );
+/**
+ * Run Lighthouse on a public URL through PageSpeed Insights. This is lab data
+ * from one emulated load; real-user Core Web Vitals come from `queryCrux`.
+ */
+export async function analyzePage(
+  client: PageSpeedClient,
+  { url, strategy, categories, maxFindings }: z.infer<typeof analyzeSchema>,
+) {
+  const response = await client.runPagespeed({ url, strategy, categories });
+  if (!response.lighthouseResult) {
+    throw new UnexpectedResponseError(
+      "PageSpeed Insights returned no Lighthouse result for this URL. Retry later.",
+    );
+  }
+  const { runtimeError } = response.lighthouseResult;
+  if (runtimeError) {
+    throw new UnexpectedResponseError(
+      `Lighthouse could not analyse this URL (${runtimeError.code}): ${runtimeError.message}`,
+    );
+  }
+  return {
+    strategy,
+    ...summariseLighthouse(response.lighthouseResult, categories, maxFindings),
+  };
 }

@@ -1,10 +1,9 @@
-import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import type {
   CruxCollectionPeriod,
   CruxRecordResponse,
   CruxTarget,
-  PageSpeedClientProvider,
+  PageSpeedClient,
 } from "../google/client.ts";
 import {
   CRUX_METRICS,
@@ -14,9 +13,8 @@ import {
   hasExactlyOneTarget,
   TARGET_MESSAGE,
 } from "../schemas/common.ts";
-import { toToolError } from "../utils/errors.ts";
 
-const inputSchema = z
+export const cruxSchema = z
   .object({
     ...cruxTargetFields,
     formFactor: formFactorSchema,
@@ -91,42 +89,18 @@ function summariseRecord(response: CruxRecordResponse) {
   };
 }
 
-export function registerCruxTool(
-  server: McpServer,
-  getClient: PageSpeedClientProvider,
-): void {
-  server.registerTool(
-    "crux_query",
-    {
-      title: "Query Core Web Vitals field data",
-      description:
-        "Real-user Core Web Vitals from the Chrome UX Report for a URL or a whole origin: the 75th percentile, " +
-        "its rating (good / needs_improvement / poor) and the share of page loads in each band, over the last 28 days. " +
-        "LCP, INP, FCP and TTFB are in milliseconds; CLS is unitless. Pages with too little Chrome traffic have no data; " +
-        "try the origin instead.",
-      inputSchema,
-      annotations: {
-        readOnlyHint: true,
-        idempotentHint: true,
-        openWorldHint: true,
-      },
-    },
-    async (input) => {
-      try {
-        const response = await (await getClient()).queryRecord(
-          toTarget(input),
-          {
-            formFactor: input.formFactor,
-            metrics: input.metrics ?? [...CRUX_METRICS],
-          },
-        );
-        const result = summariseRecord(response);
-        return {
-          content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
-        };
-      } catch (error) {
-        return toToolError("crux_query", error);
-      }
-    },
-  );
+/**
+ * Real-user Core Web Vitals from the Chrome UX Report over the last 28 days:
+ * the 75th percentile, its rating and the share of page loads in each band.
+ * LCP, INP, FCP and TTFB are in milliseconds; CLS is unitless.
+ */
+export async function queryCrux(
+  client: PageSpeedClient,
+  input: z.infer<typeof cruxSchema>,
+) {
+  const response = await client.queryRecord(toTarget(input), {
+    formFactor: input.formFactor,
+    metrics: input.metrics ?? [...CRUX_METRICS],
+  });
+  return summariseRecord(response);
 }

@@ -1,19 +1,7 @@
-import { Hono } from "hono";
-import { handleMcp } from "./http.ts";
-import { auth } from "./lib/auth.ts";
-import { consentPage, signInPage } from "./pages.ts";
+#!/usr/bin/env node
+import { createProgram } from "./cli.ts";
+import { createPageSpeedClient } from "./google/client.ts";
 
-const app = new Hono();
-
-app.get("/", (c) =>
-  c.json({ name: "pagespeed-mcp", status: "ok", mcp: "/mcp" }),
-);
-
-app.on(["POST", "GET"], "/api/auth/*", (c) => auth.handler(c.req.raw));
-// OAuth discovery metadata (RFC 8414, RFC 9728) served by Better Auth.
-app.get("/.well-known/*", (c) => auth.handler(c.req.raw));
-app.post("/mcp", (c) => handleMcp(c.req.raw));
-app.get("/sign-in", (c) => signInPage(c.req.raw));
-app.get("/consent", (c) => consentPage(c.req.raw));
-
-export default app;
+// The key is read from GOOGLE_API_KEY when a command runs, never from a flag,
+// so it stays out of shell history and process listings.
+await createProgram(() => createPageSpeedClient()).parseAsync();
