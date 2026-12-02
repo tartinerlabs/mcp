@@ -1,3 +1,9 @@
+## [0.33.0](https://github.com/tartinerlabs/mcp/compare/v0.32.1...v0.33.0) (2026-12-02)
+
+### Features
+
+* **gsc:** add branded and multimodal filters ([9ecfcb9](https://github.com/tartinerlabs/mcp/commit/9ecfcb91cfa8a3412559326e59fcc48438dab404))
+
 ## [0.32.1](https://github.com/tartinerlabs/mcp/compare/v0.32.0...v0.32.1) (2026-11-27)
 
 ### Bug Fixes
