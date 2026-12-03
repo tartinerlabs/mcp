@@ -1,3 +1,9 @@
+## [0.35.0](https://github.com/tartinerlabs/mcp/compare/v0.34.0...v0.35.0) (2026-12-03)
+
+### Features
+
+* replace Bing MCP server with CLI ([1a90ee7](https://github.com/tartinerlabs/mcp/commit/1a90ee7c7530439860ca6088b85d3252c5ee09fc))
+
 ## [0.34.0](https://github.com/tartinerlabs/mcp/compare/v0.33.0...v0.34.0) (2026-12-02)
 
 ### Features
