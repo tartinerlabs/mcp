@@ -1,6 +1,3 @@
-import type { CallToolResult } from "@modelcontextprotocol/server";
-import { logger } from "./logger.ts";
-
 type ErrorKind =
   | "invalid_input"
   | "auth"
@@ -11,7 +8,7 @@ type ErrorKind =
   | "network"
   | "unexpected";
 
-/** Thrown when the user has not connected a Bing account, or its token cannot be renewed. */
+/** Thrown when BING_API_KEY is not set. */
 export class CredentialsError extends Error {
   override name = "CredentialsError";
 }
@@ -110,13 +107,13 @@ function networkCode(error: unknown): string | undefined {
 function messageFor(kind: ErrorKind, detail: string): string {
   switch (kind) {
     case "auth":
-      return "Bing rejected the sign-in: it may have expired or been revoked. Reconnect Bing on this server.";
+      return "Bing rejected the API key in BING_API_KEY: it is wrong or was regenerated. Copy the current key from Bing Webmaster Tools (Settings, API Access).";
     case "permission":
-      return `Bing refused this request: the connected account may not have access to this site, or the permission was not granted.${detail}`;
+      return `Bing refused this request: the key's account may not have access to this site.${detail}`;
     case "quota":
-      return "Bing rate limit exceeded for this account. Wait before retrying.";
+      return "Bing rate limit exceeded for this API key. Wait before retrying.";
     case "not_found":
-      return `Bing found no such site or URL; check siteUrl with list_sites.${detail}`;
+      return `Bing found no such site or URL; check the site URL with the sites command.${detail}`;
     case "invalid_input":
       return `Bing rejected the request as invalid.${detail}`;
     case "unavailable":
@@ -179,28 +176,6 @@ export function classifyError(error: unknown): ClassifiedError {
 
   return {
     kind: "unexpected",
-    message:
-      "Unexpected error while calling Bing. Check the server logs for details.",
-  };
-}
-
-/** Convert an error into an MCP tool result with `isError: true`, logging only non-sensitive fields. */
-export function toToolError(tool: string, error: unknown): CallToolResult {
-  const classified = classifyError(error);
-  logger.warn(
-    {
-      tool,
-      kind: classified.kind,
-      status: classified.status,
-      reason: classified.reason,
-      errorName: error instanceof Error ? error.name : typeof error,
-    },
-    "tool call failed",
-  );
-  return {
-    isError: true,
-    content: [
-      { type: "text", text: `[${classified.kind}] ${classified.message}` },
-    ],
+    message: "Unexpected error while calling Bing.",
   };
 }

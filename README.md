@@ -4,7 +4,7 @@ An unofficial [Model Context Protocol](https://modelcontextprotocol.io) (MCP) se
 
 The server runs as a stateless Streamable HTTP endpoint on Vercel. MCP clients connect with nothing but its URL, `https://<your-domain>/mcp`: on first use the client opens a browser, you sign in with Google and approve the client, and every tool call then runs as **your** Google account. Nothing needs to run on your machine.
 
-This repository is a pnpm workspace: the Search Console server lives in `apps/gsc`, and a second for read-only Bing Webmaster Tools access lives in `apps/bing` (see [Bing Webmaster Tools server](#bing-webmaster-tools-server)). Four command-line tools run on your own machine: PageSpeed Insights and the Chrome UX Report in `apps/pagespeed` (see [PageSpeed CLI](#pagespeed-cli)), IndexNow URL submission in `apps/index-now` (see [IndexNow CLI](#indexnow-cli)), App Store Connect access in `apps/asc` (see [App Store Connect CLI](#app-store-connect-cli)) and App Store keyword and rank checks in `apps/aso` (see [ASO CLI](#aso-cli)). Shared auth and HTTP code is in `packages/core`.
+This repository is a pnpm workspace: the Search Console server lives in `apps/gsc`. Five command-line tools run on your own machine: PageSpeed Insights and the Chrome UX Report in `apps/pagespeed` (see [PageSpeed CLI](#pagespeed-cli)), read-only Bing Webmaster Tools data in `apps/bing` (see [Bing Webmaster CLI](#bing-webmaster-cli)), IndexNow URL submission in `apps/index-now` (see [IndexNow CLI](#indexnow-cli)), App Store Connect access in `apps/asc` (see [App Store Connect CLI](#app-store-connect-cli)) and App Store keyword and rank checks in `apps/aso` (see [ASO CLI](#aso-cli)). Shared auth and HTTP code is in `packages/core`.
 
 > This project is not affiliated with, endorsed by or supported by Google. "Google" and "Search Console" are trademarks of Google LLC.
 
@@ -557,27 +557,31 @@ node apps/asc/dist/index.js apps
 node apps/asc/dist/index.js reviews <app-id> --rating 1,2
 ```
 
-## Bing Webmaster Tools server
+## Bing Webmaster CLI
 
-`apps/bing` gives read-only access to Bing Webmaster Tools, with the same endpoint and deployment model as the Search Console server (Vercel and Neon). Signing in with Google only identifies you and requests no extra Google scopes. After signing in, each user connects their own Bing Webmaster account at `https://<your-deployment>/connect`, which sends them through Bing's own OAuth (scope `webmaster.read`, not Microsoft Entra). Bing tokens are stored encrypted per user and sent to Bing as a Bearer header. The same page reconnects or disconnects the account.
+`apps/bing` is a command-line tool, not an MCP server. It reads Bing Webmaster Tools data for the account that owns your API key. It has no sign-in and no database.
 
-| Tool | What it does |
+| Command | What it does |
 | --- | --- |
-| `ping` | Checks that the server is running. |
-| `list_sites` | Lists the sites in the connected Bing Webmaster account and whether each is verified. |
-| `url_info` | Bing's index details for one URL: discovery and last crawl dates, HTTP status seen, document size and inbound anchor count. |
-| `crawl_stats` | Daily crawl statistics for a site: pages crawled, crawl errors by cause, indexed pages and inbound links. |
-| `crawl_issues` | URLs on which Bing found crawl problems, with the HTTP code, inbound link count and Bing's issues flag value. |
-| `list_sitemaps` | Sitemaps and feeds submitted to Bing, with status, URL count, size and dates. |
-| `search_performance` | Impressions, clicks, click-through rate and average position on Bing, grouped by query or by page. |
+| `sites` | Lists the sites in the account and whether each is verified. Use the URL as `<site-url>` in the other commands. |
+| `url-info <site-url> <url>` | Bing's index details for one URL: discovery and last crawl dates, HTTP status seen, document size and inbound anchor count. |
+| `crawl-stats <site-url>` | Daily crawl statistics for a site: pages crawled, crawl errors by cause, indexed pages and inbound links. |
+| `crawl-issues <site-url>` | URLs on which Bing found crawl problems, with the HTTP code, inbound link count and Bing's issues flag value. Takes `--limit` (1 to 500, default 50). |
+| `sitemaps <site-url>` | Sitemaps and feeds submitted to Bing, with status, URL count, size and dates. |
+| `performance <site-url>` | Impressions, clicks, click-through rate and average position on Bing, grouped by query or by page. Takes `--dimension` (`query` or `page`, default `query`), `--start-date`, `--end-date` (YYYY-MM-DD) and `--limit`. |
 
-Setup differs from the Search Console server in three ways:
+In [Bing Webmaster Tools](https://www.bing.com/webmasters), open *Settings → API Access → API Key* and generate a key. Set it as `BING_API_KEY`; there is no flag for it, so it stays out of your shell history. The key gives access to every site in that account, so treat it like a password. Bing accepts it only as a query parameter, so the tool never prints a request URL and blanks the key in any error text Bing sends back.
 
-1. In [Bing Webmaster Tools](https://www.bing.com/webmasters), open *Settings → API Access → OAuth Client* and register a client with the redirect URI `${BETTER_AUTH_URL}/api/auth/callback/bing` (HTTPS only). One client serves every user of the deployment; each user authorises their own account through it.
-2. Create a separate Vercel project with *Root Directory* `apps/bing`, with its own Neon database (migrations in `apps/bing/drizzle/`). Set the project's *Framework Preset* to **Hono**: Vercel may auto-detect Vite, which serves the compiled files as a static site and returns `404` for every route.
-3. Set the same environment variables as above, plus `BING_CLIENT_ID` and `BING_CLIENT_SECRET`. `BETTER_AUTH_URL` must be the full origin including `https://` (for example `https://bing.example.com`, no trailing slash); without the scheme every request fails with `FUNCTION_INVOCATION_FAILED`. The Google OAuth client needs `${BETTER_AUTH_URL}/api/auth/callback/google` as a redirect URI and no extra scopes.
+The result is printed as JSON on stdout. Errors go to stderr, and a failure exits with code 1. Build it, then run it:
 
-Not yet verified against a real Bing sign-in: the account identifier read from the access token, token refresh, PKCE, and the response shapes and error codes of the Bing API. Bing's AI Performance report (Copilot citations) has no API, so the server shows whether pages are crawled and indexed by Bing, not how often AI answers cite them.
+```sh
+pnpm --filter @tartinerlabs/bing build
+node apps/bing/dist/index.js sites
+node apps/bing/dist/index.js performance https://example.com/ --dimension page --limit 20
+node apps/bing/dist/index.js url-info https://example.com/ https://example.com/pricing
+```
+
+Not yet verified against the real Bing API with an API key. Bing's AI Performance report (Copilot citations) has no API, so the tool shows whether pages are crawled and indexed by Bing, not how often AI answers cite them.
 
 ## Local development
 

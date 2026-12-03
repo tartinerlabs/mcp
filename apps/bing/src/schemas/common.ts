@@ -6,9 +6,9 @@ export const siteUrlSchema = z
   .max(2048)
   .regex(
     /^https?:\/\/\S+$/i,
-    "Must be an http(s) URL, as returned by list_sites.",
+    "Must be an http(s) URL, as the sites command prints it.",
   )
-  .describe("The verified site URL exactly as list_sites returns it.");
+  .describe("The verified site URL exactly as the sites command prints it.");
 
 export const pageUrlSchema = z
   .string()
@@ -21,7 +21,7 @@ export const dateSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Must be a YYYY-MM-DD date.");
 
-export const limitSchema = z
+export const limitSchema = z.coerce
   .number()
   .int()
   .min(1)

@@ -1,38 +1,33 @@
 {
-  "name": "@tartinerlabs/bing-webmaster-mcp",
+  "name": "@tartinerlabs/bing",
   "version": "0.34.0",
-  "description": "Unofficial Model Context Protocol server for read-only Bing Webmaster Tools access, with each user's own Bing sign-in (OAuth 2.1 via Better Auth) on Vercel.",
+  "private": true,
+  "description": "Unofficial command-line tool for read-only Bing Webmaster Tools data.",
   "license": "MIT",
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tartinerlabs/mcp.git",
+    "directory": "apps/bing"
+  },
+  "bin": {
+    "bing": "dist/index.js"
+  },
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "vercel-build": "turbo run build && pnpm db:migrate",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest",
-    "auth:generate": "auth generate --output src/db/schema/auth.ts --yes",
-    "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate",
-    "db:push": "drizzle-kit push"
+    "test:watch": "vitest"
   },
   "dependencies": {
-    "@better-auth/cimd": "catalog:",
-    "@modelcontextprotocol/server": "catalog:",
-    "@neon/config": "catalog:",
-    "@repo/core": "workspace:*",
-    "@vercel/functions": "catalog:",
-    "better-auth": "catalog:",
-    "drizzle-orm": "catalog:",
-    "hono": "catalog:",
-    "pg": "catalog:",
+    "commander": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",
-    "@types/pg": "catalog:",
-    "@vercel/config": "catalog:",
-    "auth": "catalog:",
-    "drizzle-kit": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"
