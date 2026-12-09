@@ -19,7 +19,7 @@ catalog:
   commander: "15.1.0"
   drizzle-kit: "1.0.0-rc.4"
   drizzle-orm: "1.0.0-rc.4"
-  hono: "4.13.13"
+  hono: "5.0.0"
   pg: "8.23.1"
   typescript: "7.0.2"
   vite: "8.3.4"
