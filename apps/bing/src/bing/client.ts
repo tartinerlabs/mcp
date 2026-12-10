@@ -134,7 +134,23 @@ export function createBingClient(
       "BING_API_KEY is not set. Generate a key in Bing Webmaster Tools (Settings, API Access).",
     );
   }
-  const key = apiKey;
+  return buildClient({ apiKey }, fetchImpl);
+}
+
+/** A client that sends an OAuth access token as a bearer header, never as an `apikey` query parameter. */
+export function createBingOAuthClient(
+  accessToken: string,
+  fetchImpl?: typeof fetch,
+): BingClient {
+  return buildClient({ accessToken }, fetchImpl);
+}
+
+function buildClient(
+  credential: { apiKey: string } | { accessToken: string },
+  fetchImpl?: typeof fetch,
+): BingClient {
+  const key =
+    "apiKey" in credential ? credential.apiKey : credential.accessToken;
   const send = fetchImpl ?? fetch;
 
   async function call<T>(
@@ -145,9 +161,11 @@ export function createBingClient(
     for (const [name, value] of Object.entries(query)) {
       url.searchParams.set(name, value);
     }
-    url.searchParams.set("apikey", key);
+    const headers: Record<string, string> = { accept: "application/json" };
+    if ("apiKey" in credential) url.searchParams.set("apikey", key);
+    else headers.authorization = `Bearer ${key}`;
     const response = await send(url, {
-      headers: { accept: "application/json" },
+      headers,
       signal: AbortSignal.timeout(TIMEOUT_MS),
     }).catch((error: unknown) => {
       // Keep only the error code: a fetch error's message can hold the URL.
