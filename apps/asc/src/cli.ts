@@ -5336,7 +5336,7 @@ export function createProgram(
     )
     .option(
       "--state <states>",
-      "comma-separated: DRAFT, SUBMITTED, ARCHIVED (default DRAFT,SUBMITTED)",
+      "comma-separated: DRAFT, SUBMITTED, ARCHIVED (default DRAFT,SUBMITTED); one request per state, --limit applies to each, and --cursor needs a single state",
     )
     .option("--type <types>", `comma-separated: ${NOMINATION_TYPES.join(", ")}`)
     .option(...(LIMIT as [string, string, string]))

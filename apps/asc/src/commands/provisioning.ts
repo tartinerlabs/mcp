@@ -1139,9 +1139,9 @@ export const bundleIdCapabilitiesInput = z.object({
 });
 
 async function readCapabilities(client: AscClient, bundleIdId: string) {
+  // Apple refuses `limit` on this relationship and returns every capability.
   const response = await client.get<Collection<CapabilityAttributes>>(
     `/v1/bundleIds/${bundleIdId}/bundleIdCapabilities`,
-    { limit: 200 },
   );
   return response.data.map(({ id, attributes }) => ({
     id,

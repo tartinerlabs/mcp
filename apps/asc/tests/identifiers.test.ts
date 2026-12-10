@@ -216,9 +216,9 @@ describe("bundle-ids capabilities", () => {
     const client = mockClient({ get: get(() => capabilities) });
     const result = await run(["bundle-ids", "capabilities", "B1"], client);
     expect(result.exitCode).toBe(0);
+    // Apple refuses `limit` on this relationship, so no query is sent.
     expect(client.get).toHaveBeenCalledWith(
       "/v1/bundleIds/B1/bundleIdCapabilities",
-      { limit: 200 },
     );
     expect(JSON.parse(result.stdout).capabilities).toEqual([
       { id: "C1", type: "PUSH_NOTIFICATIONS" },
