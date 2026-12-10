@@ -1,3 +1,9 @@
+## [0.37.0](https://github.com/tartinerlabs/mcp/compare/v0.36.0...v0.37.0) (2026-12-10)
+
+### Features
+
+* **asc:** add update command ([675ab04](https://github.com/tartinerlabs/mcp/commit/675ab045b8b592aabc8476dac73b82de50efb61c))
+
 ## [0.36.0](https://github.com/tartinerlabs/mcp/compare/v0.35.0...v0.36.0) (2026-12-10)
 
 ### Features
