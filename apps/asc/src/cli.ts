@@ -482,6 +482,11 @@ import {
   submitBetaReviewInput,
 } from "./commands/testflight.ts";
 import {
+  type StepRunner,
+  updateCheckout,
+  updateInput,
+} from "./commands/update.ts";
+import {
   cancelInvitation,
   cancelInvitationInput,
   invitationsInput,
@@ -609,6 +614,8 @@ export type ProgramOptions = Partial<
   Pick<WaitDependencies, "sleep" | "now"> & { fetch: typeof fetch }
 > & {
   notaryUpload?: S3Uploader;
+  /** Runs `asc update`'s git and pnpm steps; tests pass a fake. */
+  runStep?: StepRunner;
 };
 
 /** The one group a --group option names; the option collects, so more than one is an error. */
@@ -631,6 +638,7 @@ export function createProgram(
     now = Date.now,
     fetch: fetchUrl = fetch,
     notaryUpload = createS3Uploader(),
+    runStep,
   }: ProgramOptions = {},
 ): Command {
   const program = new Command()
@@ -4760,6 +4768,18 @@ export function createProgram(
       } else {
         await runWrite(command, apiInput, input, apiWrite);
       }
+    });
+
+  program
+    .command("update")
+    .description(
+      "Update asc and the other command-line tools in its checkout: git pull (fast-forward only), pnpm install and pnpm build in the clone asc runs from. Without --yes, prints the checkout and the steps.",
+    )
+    .option(...YES)
+    .action(async (options, command: Command) => {
+      await runLocalWrite(command, updateInput, options, (input) =>
+        updateCheckout(input, runStep),
+      );
     });
 
   program
