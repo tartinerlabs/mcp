@@ -1,3 +1,9 @@
+## [0.37.1](https://github.com/tartinerlabs/mcp/compare/v0.37.0...v0.37.1) (2026-12-10)
+
+### Bug Fixes
+
+* **asc:** match Apple API field names ([78bc614](https://github.com/tartinerlabs/mcp/commit/78bc61422b32c6df9a094afe906400e6f06630e1))
+
 ## [0.37.0](https://github.com/tartinerlabs/mcp/compare/v0.36.0...v0.37.0) (2026-12-10)
 
 ### Features
