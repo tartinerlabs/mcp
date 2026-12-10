@@ -79,6 +79,11 @@ describe("input validation", () => {
       "siteUrl must be",
     ],
     [
+      "an empty sc-creator-profile",
+      { ...valid, siteUrl: "sc-creator-profile:" },
+      "siteUrl must be",
+    ],
+    [
       "a badly formatted date",
       { ...valid, startDate: "01/01/2026" },
       "YYYY-MM-DD",
@@ -172,6 +177,26 @@ describe("input validation", () => {
       { ...valid, dimensions: ["page"], aggregationType: "byProperty" },
       "byProperty",
     ],
+    [
+      "scope generativeAi with type image",
+      { ...valid, type: "image", scope: "generativeAi" },
+      "scope generativeAi",
+    ],
+    ["an unknown scope", { ...valid, scope: "aiMode" }, "scope"],
+    [
+      "scope generativeAi with a query dimension",
+      { ...valid, dimensions: ["query"], scope: "generativeAi" },
+      "no query-level data",
+    ],
+    [
+      "scope generativeAi with a query filter",
+      {
+        ...valid,
+        scope: "generativeAi",
+        filters: [{ dimension: "query", expression: "shoes" }],
+      },
+      "no query-level data",
+    ],
   ])(
     "should reject %s for search_analytics",
     async (_label, args, expected) => {
@@ -203,6 +228,16 @@ describe("input validation", () => {
       "a dateRange together with explicit dates",
       { ...valid, dateRange: "last7Days" },
       "either dateRange or both",
+    ],
+    [
+      "scope generativeAi with the default query dimension",
+      { ...valid, scope: "generativeAi" },
+      "no query-level data",
+    ],
+    [
+      "scope generativeAi with type news",
+      { ...valid, dimension: "page", type: "news", scope: "generativeAi" },
+      "scope generativeAi",
     ],
   ])("should reject %s for compare_periods", async (_label, args, expected) => {
     const { callTool } = createTestClient();

@@ -9,11 +9,17 @@ import {
   brandedWithQueryFilterError,
   dateRangeFields,
   filterSchema,
+  GENERATIVE_AI_START,
+  generativeAiQueryError,
+  generativeAiTypeError,
   hasOneDateRange,
   isBrandedWithoutQueryFilter,
+  isGenerativeAiType,
+  isGenerativeAiWithoutQuery,
   isStartOnOrBeforeEnd,
   oneDateRangeError,
   SEARCH_TYPES,
+  scopeSchema,
   siteUrlSchema,
   startAfterEndError,
 } from "../schemas/common.ts";
@@ -59,6 +65,7 @@ const inputSchema = z
       .enum(SEARCH_TYPES)
       .optional()
       .describe("Search type (API default: web)."),
+    scope: scopeSchema,
     filters: z
       .array(filterSchema)
       .optional()
@@ -80,6 +87,15 @@ const inputSchema = z
         dimensions: [input.dimension],
       }),
     brandedWithQueryFilterError,
+  )
+  .refine(isGenerativeAiType, generativeAiTypeError)
+  .refine(
+    (input) =>
+      isGenerativeAiWithoutQuery({
+        ...input,
+        dimensions: [input.dimension],
+      }),
+    generativeAiQueryError,
   );
 
 type CompareInput = z.infer<typeof inputSchema>;
@@ -147,6 +163,7 @@ async function fetchPeriod(
   const base = {
     ...range,
     type: input.type,
+    scope: input.scope,
     dimensionFilterGroups: input.filters?.length
       ? [{ groupType: "and", filters: input.filters }]
       : undefined,
@@ -182,7 +199,8 @@ export function registerComparePeriodsTool(
       title: "Compare two periods",
       description:
         "Compare Search performance between a period and the previous period or the same dates a year earlier, " +
-        "by query, page, country, device or search appearance. Returns total changes and the biggest click gainers " +
+        "by query, page, country, device or search appearance. Set scope to generativeAi to compare AI Overviews and AI Mode only " +
+        "(by page, country or device). Returns total changes and the biggest click gainers " +
         "and losers, plus rows that are new or lost. Use it to answer 'what changed?' or to diagnose a traffic drop.",
       inputSchema,
       annotations: {
@@ -225,6 +243,7 @@ export function registerComparePeriodsTool(
         const result = {
           siteUrl: input.siteUrl,
           dimension: input.dimension,
+          ...(input.scope && { scope: input.scope }),
           comparison: input.comparison,
           currentPeriod: {
             ...(input.dateRange && { dateRange: input.dateRange }),
@@ -259,6 +278,10 @@ export function registerComparePeriodsTool(
             addMonths(todayInPacific(), -RETENTION_MONTHS) && {
             note: "The previous period starts more than 16 months ago, beyond Search Console's data retention, so its numbers are incomplete.",
           }),
+          ...(input.scope === "generativeAi" &&
+            previous.startDate < GENERATIVE_AI_START && {
+              note: `The previous period starts before ${GENERATIVE_AI_START}, the first day with generative AI data, so its numbers are incomplete.`,
+            }),
         };
         return {
           content: [{ type: "text", text: JSON.stringify(result, null, 2) }],

@@ -13,6 +13,11 @@ describe("list_sites", () => {
               siteUrl: "https://www.example.com/",
               permissionLevel: "siteRestrictedUser",
             },
+            {
+              siteUrl: "sc-creator-profile:tiktok.com/user/xyz",
+              permissionLevel: "siteOwner",
+              platformProperty: { platform: "tiktok", handle: "xyz" },
+            },
           ],
         }),
       }),
@@ -24,6 +29,11 @@ describe("list_sites", () => {
       {
         siteUrl: "https://www.example.com/",
         permissionLevel: "siteRestrictedUser",
+      },
+      {
+        siteUrl: "sc-creator-profile:tiktok.com/user/xyz",
+        permissionLevel: "siteOwner",
+        platformProperty: { platform: "tiktok", handle: "xyz" },
       },
     ]);
   });
@@ -139,6 +149,35 @@ describe("search_analytics", () => {
     expect(JSON.parse(result.text).rows[0].brandedClassification).toBe(
       "NON_BRANDED",
     );
+  });
+
+  it("should pass scope generativeAi to the API", async () => {
+    const querySearchAnalytics = vi.fn(async () => ({
+      rows: [
+        {
+          keys: ["https://example.com/a"],
+          clicks: 3,
+          impressions: 40,
+          ctr: 0.075,
+        },
+      ],
+    }));
+    const { callTool } = createTestClient(mockClient({ querySearchAnalytics }));
+    const result = await callTool("search_analytics", {
+      siteUrl: "sc-creator-profile:tiktok.com/user/xyz",
+      startDate: "2026-06-01",
+      endDate: "2026-06-30",
+      dimensions: ["page"],
+      scope: "generativeAi",
+    });
+
+    expect(querySearchAnalytics).toHaveBeenCalledWith(
+      "sc-creator-profile:tiktok.com/user/xyz",
+      expect.objectContaining({ scope: "generativeAi" }),
+    );
+    const body = JSON.parse(result.text);
+    expect(body.scope).toBe("generativeAi");
+    expect(body.rows[0].position).toBeNull();
   });
 
   it("should return an explanatory note when there are no rows", async () => {
@@ -344,6 +383,27 @@ describe("compare_periods", () => {
       "slippers",
     ]);
     expect(body.gainers[0].current.position).toBe(5);
+  });
+
+  it("should pass scope generativeAi and flag a previous period before its data starts", async () => {
+    querySearchAnalytics.mockClear();
+    const { callTool } = createTestClient(mockClient({ querySearchAnalytics }));
+    const result = await callTool("compare_periods", {
+      siteUrl: "sc-domain:example.com",
+      startDate: "2026-06-01",
+      endDate: "2026-06-30",
+      dimension: "page",
+      scope: "generativeAi",
+    });
+    const body = JSON.parse(result.text);
+
+    expect(result.isError).toBe(false);
+    expect(body.scope).toBe("generativeAi");
+    expect(body.previousPeriod.startDate).toBe("2026-05-02");
+    expect(body.note).toContain("2026-05-18");
+    for (const [, request] of querySearchAnalytics.mock.calls) {
+      expect(request).toMatchObject({ scope: "generativeAi" });
+    }
   });
 
   it("should compare the same dates a year earlier", async () => {

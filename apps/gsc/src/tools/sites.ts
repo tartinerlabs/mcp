@@ -12,7 +12,8 @@ export function registerSitesTool(
     {
       title: "List Search Console properties",
       description:
-        "List the Search Console properties (sites) the authenticated Google account can access, with its permission level for each.",
+        "List the Search Console properties (sites) the authenticated Google account can access, with its permission level for each. " +
+        "Platform properties (sc-creator-profile:…, for YouTube, Instagram, TikTok or X profiles) also give the platform and handle.",
       inputSchema: z.object({}),
       annotations: {
         readOnlyHint: true,
@@ -26,6 +27,9 @@ export function registerSitesTool(
         const sites = (response.siteEntry ?? []).map((entry) => ({
           siteUrl: entry.siteUrl ?? null,
           permissionLevel: entry.permissionLevel ?? null,
+          ...(entry.platformProperty && {
+            platformProperty: entry.platformProperty,
+          }),
         }));
         const result = {
           sites,

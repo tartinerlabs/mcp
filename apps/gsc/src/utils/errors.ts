@@ -219,7 +219,7 @@ export function classifyError(error: unknown): ClassifiedError {
         kind: "permission",
         message:
           "The authenticated Google account does not have permission for this property or operation. " +
-          "Use list_sites to confirm the exact property URL (https://… with trailing slash, or sc-domain:…) " +
+          "Use list_sites to confirm the exact property URL (https://… with trailing slash, sc-domain:… or sc-creator-profile:…) " +
           "and that the account has access to it.",
       };
     }

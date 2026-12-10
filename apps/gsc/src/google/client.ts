@@ -8,13 +8,24 @@ import { auth, READ_SCOPE, WRITE_SCOPE } from "../lib/auth.ts";
 import { CredentialsError } from "../utils/errors.ts";
 import { logger } from "../utils/logger.ts";
 
+// `scope` is newer than the @googleapis/searchconsole types; the body is sent as JSON.
 type SearchAnalyticsRequest =
-  searchconsole_v1.Schema$SearchAnalyticsQueryRequest;
+  searchconsole_v1.Schema$SearchAnalyticsQueryRequest & {
+    scope?: "overall" | "generativeAi";
+  };
 export type SearchAnalyticsResponse =
   searchconsole_v1.Schema$SearchAnalyticsQueryResponse;
 type InspectUrlRequest = searchconsole_v1.Schema$InspectUrlIndexRequest;
 type InspectUrlResponse = searchconsole_v1.Schema$InspectUrlIndexResponse;
-type SitesListResponse = searchconsole_v1.Schema$SitesListResponse;
+// `platformProperty` is newer than the @googleapis/searchconsole types.
+type SitesListResponse = Omit<
+  searchconsole_v1.Schema$SitesListResponse,
+  "siteEntry"
+> & {
+  siteEntry?: (searchconsole_v1.Schema$WmxSite & {
+    platformProperty?: { platform?: string; handle?: string };
+  })[];
+};
 type SitemapsListResponse = searchconsole_v1.Schema$SitemapsListResponse;
 
 /** The Search Console operations the MCP tools depend on. */

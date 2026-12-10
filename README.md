@@ -13,7 +13,7 @@ This repository is a pnpm workspace: the Search Console server lives in `apps/gs
 | Tool | What it does |
 | --- | --- |
 | `ping` | Checks that the server is running. |
-| `list_sites` | Lists the properties the signed-in account can access, with its permission level. |
+| `list_sites` | Lists the properties the signed-in account can access, with its permission level, and the platform and handle of platform properties. |
 | `search_analytics` | Clicks, impressions, CTR and average position for a date range, optionally grouped by dimensions and filtered. |
 | `compare_periods` | Compares a period with the previous period or the same dates a year earlier, by query, page, country, device or search appearance: total changes, biggest click gainers and losers, and new or lost rows. |
 | `find_opportunities` | Queries or pages with the most upside, measured against the property's own CTR-by-position curve: striking-distance rows (positions 4–20 by default) ranked by extra clicks at a top-3 position, and first-page rows whose CTR is below the curve, ranked by missed clicks. |
@@ -29,11 +29,12 @@ Values follow the [Search Analytics API reference](https://developers.google.com
 
 | Parameter | Values |
 | --- | --- |
-| `siteUrl` | Property exactly as returned by `list_sites`: `https://www.example.com/` (trailing slash) or `sc-domain:example.com` |
+| `siteUrl` | Property exactly as returned by `list_sites`: `https://www.example.com/` (trailing slash), `sc-domain:example.com` or a platform property such as `sc-creator-profile:tiktok.com/user/xyz` (YouTube, Instagram, TikTok or X; data from the day it was verified) |
 | `dateRange` | `last7Days`, `last28Days`, `last3Months`, `last6Months`, `last12Months`, `last16Months`. Ends on the latest day with final data (one extra small query finds it), like the Search Console UI. Use instead of `startDate`/`endDate`; the response echoes the resolved dates. |
 | `startDate`, `endDate` | `YYYY-MM-DD`, Pacific Time, inclusive, `startDate` ≤ `endDate`. Use both, instead of `dateRange`. |
 | `dimensions` | Any of `date`, `hour`, `query`, `page`, `country`, `device`, `searchAppearance` (each at most once) |
-| `type` | `web` (default), `image`, `video`, `news`, `discover`, `googleNews` |
+| `type` | `web` (default), `image`, `video`, `news`, `discover`, `googleNews`, `webMultimodal` |
+| `scope` | `overall` (default, includes generative AI features) or `generativeAi`: only AI Overviews and AI Mode (counted together, no average position, no `query` dimension or filter, data from 2026-05-18). `generativeAi` works with `type` `web`, `webMultimodal` or `discover`. |
 | `filters` | `{ dimension, operator, expression }` where `dimension` is `country`, `device`, `page`, `query` or `searchAppearance` and `operator` is `equals` (default), `notEquals`, `contains`, `notContains`, `includingRegex` or `excludingRegex` (RE2). All filters must match. |
 | `aggregationType` | `auto` (default), `byPage`, `byProperty`, `byNewsShowcasePanel` |
 | `dataState` | `final` (default), `all`, `hourly_all` (use with the `hour` dimension) |
@@ -44,7 +45,7 @@ Values follow the [Search Analytics API reference](https://developers.google.com
 
 | Parameter | Values |
 | --- | --- |
-| `siteUrl`, `dateRange` or `startDate` + `endDate`, `type`, `filters` | As for `search_analytics`; the dates set the current period and the filters apply to both periods |
+| `siteUrl`, `dateRange` or `startDate` + `endDate`, `type`, `scope`, `filters` | As for `search_analytics`; the dates set the current period and the filters apply to both periods. With `scope` `generativeAi`, pick a `dimension` other than `query`. |
 | `comparison` | `previousPeriod` (default, the same number of days just before) or `previousYear` (the same dates 12 months earlier) |
 | `dimension` | `query` (default), `page`, `country`, `device` or `searchAppearance` |
 | `limit` | Rows per list (`gainers`, `losers`, `new`, `lost`), 1–100 (default 25) |

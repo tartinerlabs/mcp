@@ -8,11 +8,16 @@ import {
   brandedWithQueryFilterError,
   dateRangeFields,
   filterSchema,
+  generativeAiQueryError,
+  generativeAiTypeError,
   hasOneDateRange,
   isBrandedWithoutQueryFilter,
+  isGenerativeAiType,
+  isGenerativeAiWithoutQuery,
   isStartOnOrBeforeEnd,
   oneDateRangeError,
   SEARCH_TYPES,
+  scopeSchema,
   siteUrlSchema,
   startAfterEndError,
 } from "../schemas/common.ts";
@@ -53,6 +58,7 @@ const searchAnalyticsInput = z
       .enum(SEARCH_TYPES)
       .optional()
       .describe("Search type (API default: web)."),
+    scope: scopeSchema,
     filters: z
       .array(filterSchema)
       .optional()
@@ -86,6 +92,8 @@ const searchAnalyticsInput = z
   .refine(hasOneDateRange, oneDateRangeError)
   .refine(isStartOnOrBeforeEnd, startAfterEndError)
   .refine(isBrandedWithoutQueryFilter, brandedWithQueryFilterError)
+  .refine(isGenerativeAiType, generativeAiTypeError)
+  .refine(isGenerativeAiWithoutQuery, generativeAiQueryError)
   .refine(
     (input) =>
       input.aggregationType !== "byProperty" ||
@@ -127,6 +135,7 @@ function transformSearchAnalytics(
     startDate: range.startDate,
     endDate: range.endDate,
     dimensions,
+    ...(input.scope && { scope: input.scope }),
     responseAggregationType: response.responseAggregationType ?? null,
     ...(response.metadata && { metadata: response.metadata }),
     rowCount: rows.length,
@@ -148,7 +157,7 @@ export function registerAnalyticsTool(
       description:
         "Query Google Search performance (clicks, impressions, CTR, average position) for a property over a date range " +
         "(a dateRange preset, or explicit startDate/endDate), " +
-        "optionally grouped by dimensions and filtered. Rows are sorted by clicks (or by date when grouped by date). " +
+        "optionally grouped by dimensions and filtered. Set scope to generativeAi for performance in AI Overviews and AI Mode only. Rows are sorted by clicks (or by date when grouped by date). " +
         "Use startRow to page through more than rowLimit rows.",
       inputSchema: searchAnalyticsInput,
       annotations: {
@@ -170,6 +179,7 @@ export function registerAnalyticsTool(
           ...range,
           dimensions: input.dimensions,
           type: input.type,
+          scope: input.scope,
           aggregationType: input.aggregationType,
           dataState: input.dataState,
           rowLimit: input.rowLimit,

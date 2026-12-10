@@ -3,6 +3,9 @@ import * as z from "zod";
 const DOMAIN =
   /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
 
+/** YouTube, Instagram, TikTok or X profiles; Google documents no format beyond the prefix. */
+const PLATFORM_PREFIX = "sc-creator-profile:";
+
 function parseHttpUrl(value: string): URL | undefined {
   if (!URL.canParse(value)) return undefined;
   const url = new URL(value);
@@ -11,7 +14,10 @@ function parseHttpUrl(value: string): URL | undefined {
     : undefined;
 }
 
-/** A Search Console property: URL-prefix (`https://example.com/`) or Domain (`sc-domain:example.com`). */
+/**
+ * A Search Console property: URL-prefix (`https://example.com/`), Domain
+ * (`sc-domain:example.com`) or platform (`sc-creator-profile:tiktok.com/user/xyz`).
+ */
 export const siteUrlSchema = z
   .string()
   .trim()
@@ -19,17 +25,20 @@ export const siteUrlSchema = z
     (value) => {
       if (value.startsWith("sc-domain:"))
         return DOMAIN.test(value.slice("sc-domain:".length));
+      if (value.startsWith(PLATFORM_PREFIX))
+        return /^\S+$/.test(value.slice(PLATFORM_PREFIX.length));
       return parseHttpUrl(value) !== undefined && value.endsWith("/");
     },
     {
       message:
         "siteUrl must be a Search Console property exactly as listed by list_sites: " +
-        "a URL-prefix property such as https://www.example.com/ (with trailing slash) " +
-        "or a Domain property such as sc-domain:example.com.",
+        "a URL-prefix property such as https://www.example.com/ (with trailing slash), " +
+        "a Domain property such as sc-domain:example.com " +
+        "or a platform property such as sc-creator-profile:tiktok.com/user/xyz.",
     },
   )
   .describe(
-    "Search Console property, exactly as returned by list_sites, e.g. https://www.example.com/ or sc-domain:example.com",
+    "Search Console property, exactly as returned by list_sites, e.g. https://www.example.com/, sc-domain:example.com or sc-creator-profile:tiktok.com/user/xyz",
   );
 
 export const httpUrlSchema = z
@@ -195,4 +204,60 @@ export function isBrandedWithoutQueryFilter(input: {
 export const brandedWithQueryFilterError = {
   message: "brandedClassification cannot be combined with a query filter.",
   path: ["filters"],
+};
+
+// https://developers.google.com/search/blog/2026/12/search-console-api-ai-platforms
+const GENERATIVE_AI_TYPES: readonly string[] = [
+  "web",
+  "webMultimodal",
+  "discover",
+];
+
+/** The first day with generative AI data. */
+export const GENERATIVE_AI_START = "2026-05-18";
+
+export const scopeSchema = z
+  .enum(["overall", "generativeAi"])
+  .optional()
+  .describe(
+    "overall (API default, includes generative AI features) or generativeAi: only AI Overviews and AI Mode " +
+      "(counted together) for web and webMultimodal, or generative AI features in Discover. " +
+      `generativeAi has no average position or query-level data; data starts ${GENERATIVE_AI_START}.`,
+  );
+
+interface ScopeInput {
+  scope?: "overall" | "generativeAi";
+  type?: string;
+  filters?: readonly { dimension: string }[];
+  dimensions?: readonly string[];
+}
+
+export function isGenerativeAiType(input: ScopeInput): boolean {
+  return (
+    input.scope !== "generativeAi" ||
+    GENERATIVE_AI_TYPES.includes(input.type ?? "web")
+  );
+}
+
+export const generativeAiTypeError = {
+  message:
+    "scope generativeAi is only supported for type web, webMultimodal or discover.",
+  path: ["scope"],
+};
+
+/** Generative AI performance has no query-level breakdown. */
+export function isGenerativeAiWithoutQuery(input: ScopeInput): boolean {
+  return (
+    input.scope !== "generativeAi" ||
+    !(
+      input.dimensions?.includes("query") ||
+      input.filters?.some((filter) => filter.dimension === "query")
+    )
+  );
+}
+
+export const generativeAiQueryError = {
+  message:
+    "scope generativeAi has no query-level data; use page, country, device or date instead.",
+  path: ["scope"],
 };
