@@ -1,3 +1,9 @@
+## [0.38.0](https://github.com/tartinerlabs/mcp/compare/v0.37.1...v0.38.0) (2026-12-10)
+
+### Features
+
+* **gsc:** add AI performance and platform properties ([d1bebf3](https://github.com/tartinerlabs/mcp/commit/d1bebf3bd70d745686a4f0acfeb90da93ff7b8a5))
+
 ## [0.37.1](https://github.com/tartinerlabs/mcp/compare/v0.37.0...v0.37.1) (2026-12-10)
 
 ### Bug Fixes
