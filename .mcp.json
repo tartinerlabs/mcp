@@ -1,9 +1,5 @@
 {
   "mcpServers": {
-    "gsc": {
-      "type": "http",
-      "url": "https://google-search-console-mcp-pi.vercel.app/mcp"
-    },
     "portless": {
       "command": "pnpm",
       "args": ["exec", "portless", "mcp"]
