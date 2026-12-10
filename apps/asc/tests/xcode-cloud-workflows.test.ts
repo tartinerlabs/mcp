@@ -12,7 +12,7 @@ const workflow = {
       description: "Ships to TestFlight",
       containerFilePath: "App.xcodeproj",
       isEnabled: true,
-      isClean: false,
+      clean: false,
       isLockedForEditing: false,
     },
   },
@@ -94,7 +94,7 @@ describe("xcode-cloud workflows set", () => {
         attributes: {
           containerFilePath: "apps/apple/App.xcodeproj",
           isEnabled: false,
-          isClean: true,
+          clean: true,
         },
       },
     });
@@ -102,7 +102,7 @@ describe("xcode-cloud workflows set", () => {
       dryRun: false,
       action: "set",
       workflowId: "WF1",
-      changed: ["containerFilePath", "isEnabled", "isClean"],
+      changed: ["containerFilePath", "isEnabled", "clean"],
     });
   });
 

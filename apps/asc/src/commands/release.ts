@@ -277,8 +277,6 @@ const OPTIONAL_AGE_RATING_ANSWERS = new Set([
   "developerAgeRatingInfoUrl",
   // Korea's game rating board (GRAC) registration number: free text, only for games rated there.
   "gracRatingClassificationNumber",
-  "seventeenPlus",
-  "gamblingAndContests",
 ]);
 
 /** Unanswered age rating questions of the app info that goes for review with the version. */

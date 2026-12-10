@@ -4592,7 +4592,7 @@ export function createProgram(
           description: options.description,
           containerFilePath: options.project,
           isEnabled: options.enabled,
-          isClean: options.clean,
+          clean: options.clean,
           yes: options.yes,
         },
         setWorkflow,

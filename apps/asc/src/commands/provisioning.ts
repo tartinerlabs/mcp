@@ -112,7 +112,7 @@ interface CertificateAttributes {
   platform?: string | null;
   serialNumber?: string;
   expirationDate?: string;
-  activationState?: string;
+  activated?: boolean;
   certificateContent?: string;
 }
 
@@ -176,7 +176,7 @@ function shapeCertificate(id: string, cert: CertificateAttributes | undefined) {
     platform: cert?.platform,
     serialNumber: cert?.serialNumber,
     expirationDate: cert?.expirationDate,
-    activationState: cert?.activationState,
+    activated: cert?.activated,
   };
 }
 
@@ -292,8 +292,10 @@ const PROFILE_QUERY = {
     "name",
     "displayName",
     "certificateType",
+    "platform",
     "serialNumber",
     "expirationDate",
+    "activated",
   ],
   "fields[devices]": ["name", "udid", "platform", "status"],
   "limit[certificates]": 50,

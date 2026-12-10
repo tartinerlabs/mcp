@@ -96,7 +96,7 @@ interface WorkflowAttributes {
   description?: string;
   isEnabled?: boolean;
   isLockedForEditing?: boolean;
-  isClean?: boolean;
+  clean?: boolean;
   lastModifiedDate?: string;
   containerFilePath?: string;
   actions?: {
@@ -175,7 +175,7 @@ const WORKFLOW_FIELDS = [
   "description",
   "containerFilePath",
   "isEnabled",
-  "isClean",
+  "clean",
 ] as const;
 type WorkflowField = (typeof WORKFLOW_FIELDS)[number];
 
@@ -194,7 +194,7 @@ export const setWorkflowInput = z
       })
       .optional(),
     isEnabled: z.boolean().optional(),
-    isClean: z.boolean().optional(),
+    clean: z.boolean().optional(),
     yes: z.boolean().default(false),
   })
   .refine(

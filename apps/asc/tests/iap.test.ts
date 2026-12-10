@@ -300,12 +300,14 @@ describe("iap show", () => {
       },
     ]);
     expect(output.offerCodes).toEqual([
-      expect.objectContaining({
+      {
         id: "OC1",
         name: "Launch",
         active: true,
+        customerEligibilities: ["NON_SPENDER"],
         productionCodeCount: 500,
-      }),
+        sandboxCodeCount: null,
+      },
     ]);
     expect(result.stdout).not.toContain("SECRET2026");
   });
@@ -426,14 +428,14 @@ describe("subscriptions show", () => {
         },
       },
       [`${base}/subscriptionLocalizations`]: list([]),
-      [`${base}/subscriptionAvailability`]: {
-        data: {
-          type: "subscriptionAvailabilities",
-          id: "SA1",
-          attributes: { availableInNewTerritories: false },
+      [`${base}/planAvailabilities`]: list([
+        {
+          type: "subscriptionPlanAvailabilities",
+          id: "SPA1",
+          attributes: { planType: "UPFRONT", availableInNewTerritories: false },
         },
-      },
-      "/v1/subscriptionAvailabilities/SA1/availableTerritories": list([
+      ]),
+      "/v1/subscriptionPlanAvailabilities/SPA1/availableTerritories": list([
         territory("USA", "USD"),
       ]),
       [`${base}/prices`]: list(
@@ -524,11 +526,14 @@ describe("subscriptions show", () => {
       state: "WAITING_FOR_REVIEW",
       subscriptionPeriod: "ONE_YEAR",
     });
-    expect(output.availability).toEqual({
-      availableInNewTerritories: false,
-      territoryCount: 1,
-      territories: ["USA"],
-    });
+    expect(output.availability).toEqual([
+      {
+        planType: "UPFRONT",
+        availableInNewTerritories: false,
+        territoryCount: 1,
+        territories: ["USA"],
+      },
+    ]);
     expect(output.prices).toEqual([
       {
         territory: "USA",

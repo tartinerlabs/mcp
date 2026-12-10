@@ -111,8 +111,17 @@ const SUBSCRIPTION_KEYS = [
 
 const LOCALIZATION_KEYS = ["locale", "name", "description", "state"] as const;
 
-/** Offer code settings and counts; never the codes. */
-const OFFER_CODE_KEYS = [
+/** In-app purchase offer code settings and counts; never the codes. */
+const IAP_OFFER_CODE_KEYS = [
+  "name",
+  "active",
+  "customerEligibilities",
+  "productionCodeCount",
+  "sandboxCodeCount",
+] as const;
+
+/** Subscription offer code settings and counts; never the codes. */
+const SUBSCRIPTION_OFFER_CODE_KEYS = [
   "name",
   "active",
   "customerEligibilities",
@@ -206,6 +215,33 @@ async function readAvailability(
   };
 }
 
+/**
+ * Each plan type's availability: whether new territories are added
+ * automatically, and the territories the plan is sold in. Null when none is
+ * set up.
+ */
+async function readPlanAvailabilities(client: AscClient, base: string) {
+  const plans = await unlessMissing(
+    readList(client, `${base}/planAvailabilities`),
+  );
+  if (!plans || plans.data.length === 0) return null;
+  const result = [];
+  for (const plan of plans.data) {
+    const territories = await readList(
+      client,
+      `/v1/subscriptionPlanAvailabilities/${plan.id}/availableTerritories`,
+    );
+    result.push({
+      planType: plan.attributes?.planType ?? null,
+      availableInNewTerritories:
+        plan.attributes?.availableInNewTerritories ?? null,
+      territoryCount: territories.data.length,
+      territories: territories.data.map((territory) => territory.id),
+    });
+  }
+  return result;
+}
+
 export const iapListInput = z.object({
   appId: appIdSchema,
   type: commaList(z.enum(IAP_TYPES)),
@@ -270,7 +306,7 @@ export async function getIap(
     ...prices,
     offerCodes: (offerCodes?.data ?? []).map((item) => ({
       id: item.id,
-      ...pick(item, OFFER_CODE_KEYS),
+      ...pick(item, IAP_OFFER_CODE_KEYS),
     })),
   };
 }
@@ -398,11 +434,7 @@ export async function getSubscription(
     client,
     `${base}/subscriptionLocalizations`,
   );
-  const availability = await readAvailability(
-    client,
-    `${base}/subscriptionAvailability`,
-    (id) => `/v1/subscriptionAvailabilities/${id}/availableTerritories`,
-  );
+  const availability = await readPlanAvailabilities(client, base);
   const prices = await readSubscriptionPrices(client, base, on);
   const introductory = await readList(client, `${base}/introductoryOffers`, {
     include: ["subscriptionPricePoint", "territory"],
@@ -448,7 +480,7 @@ export async function getSubscription(
     })),
     offerCodes: offerCodes.data.map((item) => ({
       id: item.id,
-      ...pick(item, OFFER_CODE_KEYS),
+      ...pick(item, SUBSCRIPTION_OFFER_CODE_KEYS),
     })),
     winBackOffers: (winBack?.data ?? [])
       .filter((item) => inEffect(null, item.attributes?.endDate, on))
