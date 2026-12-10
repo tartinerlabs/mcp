@@ -1,3 +1,9 @@
+## [0.36.0](https://github.com/tartinerlabs/mcp/compare/v0.35.0...v0.36.0) (2026-12-10)
+
+### Features
+
+* **asc:** add xcode-cloud workflows set ([4554dab](https://github.com/tartinerlabs/mcp/commit/4554dab57c6aeb792e4366e6c673d2221933a0c2))
+
 ## [0.35.0](https://github.com/tartinerlabs/mcp/compare/v0.34.0...v0.35.0) (2026-12-03)
 
 ### Features
