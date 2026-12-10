@@ -1,3 +1,9 @@
+## [0.39.1](https://github.com/tartinerlabs/mcp/compare/v0.39.0...v0.39.1) (2026-12-10)
+
+### Bug Fixes
+
+* **asc:** repair capability and nomination queries ([04b3742](https://github.com/tartinerlabs/mcp/commit/04b3742c81fa6340bdf5e34405506290135edf6f))
+
 ## [0.39.0](https://github.com/tartinerlabs/mcp/compare/v0.38.0...v0.39.0) (2026-12-10)
 
 ### Features
