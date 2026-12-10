@@ -4,7 +4,7 @@ An unofficial [Model Context Protocol](https://modelcontextprotocol.io) (MCP) se
 
 The server runs as a stateless Streamable HTTP endpoint on Vercel. MCP clients connect with nothing but its URL, `https://<your-domain>/mcp`: on first use the client opens a browser, you sign in with Google and approve the client, and every tool call then runs as **your** Google account. Nothing needs to run on your machine.
 
-This repository is a pnpm workspace: the Search Console server lives in `apps/gsc`. Five command-line tools run on your own machine: PageSpeed Insights and the Chrome UX Report in `apps/pagespeed` (see [PageSpeed CLI](#pagespeed-cli)), read-only Bing Webmaster Tools data in `apps/bing` (see [Bing Webmaster CLI](#bing-webmaster-cli)), IndexNow URL submission in `apps/index-now` (see [IndexNow CLI](#indexnow-cli)), App Store Connect access in `apps/asc` (see [App Store Connect CLI](#app-store-connect-cli)) and App Store keyword and rank checks in `apps/aso` (see [ASO CLI](#aso-cli)). Shared auth and HTTP code is in `packages/core`.
+This repository is a pnpm workspace: the Search Console server lives in `apps/gsc`, and a second for read-only Bing Webmaster Tools access lives in `apps/bing` (see [Bing Webmaster Tools server](#bing-webmaster-tools-server)). Five command-line tools run on your own machine: PageSpeed Insights and the Chrome UX Report in `apps/pagespeed` (see [PageSpeed CLI](#pagespeed-cli)), read-only Bing Webmaster Tools data in `apps/bing`, next to its server (see [Bing Webmaster CLI](#bing-webmaster-cli)), IndexNow URL submission in `apps/index-now` (see [IndexNow CLI](#indexnow-cli)), App Store Connect access in `apps/asc` (see [App Store Connect CLI](#app-store-connect-cli)) and App Store keyword and rank checks in `apps/aso` (see [ASO CLI](#aso-cli)). Shared auth and HTTP code is in `packages/core`.
 
 > This project is not affiliated with, endorsed by or supported by Google. "Google" and "Search Console" are trademarks of Google LLC.
 
@@ -559,9 +559,31 @@ node apps/asc/dist/index.js apps
 node apps/asc/dist/index.js reviews <app-id> --rating 1,2
 ```
 
+## Bing Webmaster Tools server
+
+`apps/bing` gives read-only access to Bing Webmaster Tools, with the same endpoint and deployment model as the Search Console server (Vercel and Neon). Signing in with Google only identifies you and requests no extra Google scopes. After signing in, each user connects their own Bing Webmaster account at `https://<your-deployment>/connect`, which sends them through Bing's own OAuth (scope `webmaster.read`, not Microsoft Entra). Bing tokens are stored encrypted per user and sent to Bing as a Bearer header. The same page reconnects or disconnects the account.
+
+| Tool | What it does |
+| --- | --- |
+| `ping` | Checks that the server is running. |
+| `list_sites` | Lists the sites in the connected Bing Webmaster account and whether each is verified. |
+| `url_info` | Bing's index details for one URL: discovery and last crawl dates, HTTP status seen, document size and inbound anchor count. |
+| `crawl_stats` | Daily crawl statistics for a site: pages crawled, crawl errors by cause, indexed pages and inbound links. |
+| `crawl_issues` | URLs on which Bing found crawl problems, with the HTTP code, inbound link count and Bing's issues flag value. |
+| `list_sitemaps` | Sitemaps and feeds submitted to Bing, with status, URL count, size and dates. |
+| `search_performance` | Impressions, clicks, click-through rate and average position on Bing, grouped by query or by page. |
+
+Setup differs from the Search Console server in three ways:
+
+1. In [Bing Webmaster Tools](https://www.bing.com/webmasters), open *Settings → API Access → OAuth Client* and register a client with the redirect URI `${BETTER_AUTH_URL}/api/auth/callback/bing` (HTTPS only). One client serves every user of the deployment; each user authorises their own account through it.
+2. Create a separate Vercel project with *Root Directory* `apps/bing`, with its own Neon database (migrations in `apps/bing/drizzle/`). Set the project's *Framework Preset* to **Hono**. The Hono app is `src/app.ts`, since `src/index.ts` is the command-line tool's entry point.
+3. Set the same environment variables as above, plus `BING_CLIENT_ID` and `BING_CLIENT_SECRET`. `BETTER_AUTH_URL` must be the full origin including `https://` (for example `https://bing.example.com`, no trailing slash); without the scheme every request fails with `FUNCTION_INVOCATION_FAILED`. The Google OAuth client needs `${BETTER_AUTH_URL}/api/auth/callback/google` as a redirect URI and no extra scopes.
+
+Not yet verified against a real Bing sign-in: the account identifier read from the access token, token refresh, PKCE, and the response shapes and error codes of the Bing API.
+
 ## Bing Webmaster CLI
 
-`apps/bing` is a command-line tool, not an MCP server. It reads Bing Webmaster Tools data for the account that owns your API key. It has no sign-in and no database.
+The same `apps/bing` package is also a command-line tool. It reads Bing Webmaster Tools data for the account that owns your API key, with no sign-in and no database.
 
 | Command | What it does |
 | --- | --- |

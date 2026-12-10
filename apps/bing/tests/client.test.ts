@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { BING_API, createBingClient, toIsoDate } from "../src/bing/client.ts";
+import {
+  BING_API,
+  createBingClient,
+  createBingOAuthClient,
+  toIsoDate,
+} from "../src/bing/client.ts";
 import {
   BingApiError,
   CredentialsError,
@@ -26,6 +31,19 @@ describe("createBingClient", () => {
     const init = fetch.mock.calls[0]?.[1] as RequestInit;
     expect(url.href).toBe(`${BING_API}/GetUserSites?apikey=key-123`);
     expect(init.headers).toEqual({ accept: "application/json" });
+  });
+
+  it("should send an OAuth token as a bearer header and no apikey parameter", async () => {
+    const fetch = stubFetch(Response.json({ d: [] }));
+    await createBingOAuthClient("token-123", fetch).getUserSites();
+
+    const url = fetch.mock.calls[0]?.[0] as URL;
+    const init = fetch.mock.calls[0]?.[1] as RequestInit;
+    expect(url.href).toBe(`${BING_API}/GetUserSites`);
+    expect(init.headers).toEqual({
+      accept: "application/json",
+      authorization: "Bearer token-123",
+    });
   });
 
   it("should pass siteUrl and url as query parameters", async () => {

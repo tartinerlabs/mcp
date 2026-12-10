@@ -104,16 +104,32 @@ function networkCode(error: unknown): string | undefined {
   return undefined;
 }
 
-function messageFor(kind: ErrorKind, detail: string): string {
+/** Who called Bing: the CLI (the user's API key) or the MCP server (the user's linked Bing account). */
+export type ErrorContext = "cli" | "mcp";
+
+function messageFor(
+  kind: ErrorKind,
+  detail: string,
+  context: ErrorContext,
+): string {
+  const mcp = context === "mcp";
   switch (kind) {
     case "auth":
-      return "Bing rejected the API key in BING_API_KEY: it is wrong or was regenerated. Copy the current key from Bing Webmaster Tools (Settings, API Access).";
+      return mcp
+        ? "Bing rejected the sign-in: it may have expired or been revoked. Reconnect Bing on this server."
+        : "Bing rejected the API key in BING_API_KEY: it is wrong or was regenerated. Copy the current key from Bing Webmaster Tools (Settings, API Access).";
     case "permission":
-      return `Bing refused this request: the key's account may not have access to this site.${detail}`;
+      return mcp
+        ? `Bing refused this request: the connected account may not have access to this site, or the permission was not granted.${detail}`
+        : `Bing refused this request: the key's account may not have access to this site.${detail}`;
     case "quota":
-      return "Bing rate limit exceeded for this API key. Wait before retrying.";
+      return mcp
+        ? "Bing rate limit exceeded for this account. Wait before retrying."
+        : "Bing rate limit exceeded for this API key. Wait before retrying.";
     case "not_found":
-      return `Bing found no such site or URL; check the site URL with the sites command.${detail}`;
+      return mcp
+        ? `Bing found no such site or URL; check siteUrl with list_sites.${detail}`
+        : `Bing found no such site or URL; check the site URL with the sites command.${detail}`;
     case "invalid_input":
       return `Bing rejected the request as invalid.${detail}`;
     case "unavailable":
@@ -124,7 +140,10 @@ function messageFor(kind: ErrorKind, detail: string): string {
 }
 
 /** Classify any error thrown while talking to Bing into an actionable, non-sensitive message. */
-export function classifyError(error: unknown): ClassifiedError {
+export function classifyError(
+  error: unknown,
+  context: ErrorContext = "cli",
+): ClassifiedError {
   if (error instanceof CredentialsError) {
     return { kind: "auth", message: error.message };
   }
@@ -162,7 +181,7 @@ export function classifyError(error: unknown): ClassifiedError {
       message:
         kind === "unexpected"
           ? `Bing answered with HTTP ${status}.${detail}`
-          : messageFor(kind, detail),
+          : messageFor(kind, detail, context),
     };
   }
 
