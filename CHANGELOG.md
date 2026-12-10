@@ -1,3 +1,13 @@
+## [0.39.0](https://github.com/tartinerlabs/mcp/compare/v0.38.0...v0.39.0) (2026-12-10)
+
+### Features
+
+* restore Bing MCP server beside CLI ([02c192f](https://github.com/tartinerlabs/mcp/commit/02c192f9a04e8757b6bcde3c39d3d4f189141934))
+
+### Bug Fixes
+
+* drop explicit node types in Bing tsconfig ([859d811](https://github.com/tartinerlabs/mcp/commit/859d8115158dbe796893fd9a0cbfe85e3fff3fdd))
+
 ## [0.38.0](https://github.com/tartinerlabs/mcp/compare/v0.37.1...v0.38.0) (2026-12-10)
 
 ### Features

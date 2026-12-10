@@ -1,6 +1,6 @@
 {
   "name": "@tartinerlabs/bing",
-  "version": "0.38.0",
+  "version": "0.39.0",
   "private": true,
   "description": "Unofficial Bing Webmaster Tools access: a read-only command-line tool (your own API key) and a Model Context Protocol server with each user's own Bing sign-in (OAuth 2.1 via Better Auth) on Vercel.",
   "license": "MIT",
