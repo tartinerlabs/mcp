@@ -99,9 +99,15 @@ describe("nominations", () => {
       provider,
     );
     expect(exitCode).toBe(0);
-    const query = vi.mocked(client.get).mock.calls[0]?.[1];
-    expect(query?.["filter[state]"]).toEqual(["DRAFT", "SUBMITTED"]);
-    expect(query?.["filter[relatedApps]"]).toEqual(["123"]);
+    // Apple takes one filter[state] value per request.
+    const queries = vi.mocked(client.get).mock.calls.map((call) => call[1]);
+    expect(queries.map((query) => query?.["filter[state]"])).toEqual([
+      "DRAFT",
+      "SUBMITTED",
+    ]);
+    expect(queries[0]?.["filter[relatedApps]"]).toEqual(["123"]);
+    // Apple rejects every fields[appEvents] name on this endpoint.
+    expect(queries[0]).not.toHaveProperty("fields[appEvents]");
     const result = JSON.parse(stdout);
     expect(result.nominations[0]).toMatchObject({
       id: "N1",
@@ -111,6 +117,72 @@ describe("nominations", () => {
       eventIds: [],
     });
     expect(result.hasMore).toBe(false);
+  });
+
+  it("should merge states latest change first and keep each state's cursor", async () => {
+    const draft = {
+      ...nomination().data,
+      id: "N1",
+      attributes: {
+        ...nomination().data.attributes,
+        lastModifiedDate: "2026-12-01T00:00:00Z",
+      },
+    };
+    const submitted = {
+      ...nomination("SUBMITTED").data,
+      id: "N2",
+      attributes: {
+        ...nomination("SUBMITTED").data.attributes,
+        lastModifiedDate: "2026-12-05T00:00:00Z",
+      },
+    };
+    const { client, provider } = routed({});
+    vi.mocked(client.get).mockImplementation(((
+      _path: string,
+      query?: AscQuery,
+    ) =>
+      Promise.resolve(
+        query?.["filter[state]"] === "DRAFT"
+          ? {
+              data: [draft],
+              links: {
+                self: "x",
+                next: "https://api.appstoreconnect.apple.com/v1/nominations?cursor=D2",
+              },
+              meta: { paging: { total: 3, limit: 1 } },
+            }
+          : {
+              data: [submitted],
+              links: { self: "x" },
+              meta: { paging: { total: 1, limit: 1 } },
+            },
+      )) as AscClient["get"]);
+    const { exitCode, stdout } = await run(
+      ["nominations", "--limit", "1"],
+      provider,
+    );
+    expect(exitCode).toBe(0);
+    const result = JSON.parse(stdout);
+    expect(result.nominations.map((item: { id: string }) => item.id)).toEqual([
+      "N2",
+      "N1",
+    ]);
+    expect(result).toMatchObject({
+      total: 4,
+      hasMore: true,
+      nextCursors: { DRAFT: "D2" },
+    });
+  });
+
+  it("should refuse --cursor with more than one state", async () => {
+    const { client, provider } = routed({});
+    const { exitCode, stderr } = await run(
+      ["nominations", "--cursor", "D2"],
+      provider,
+    );
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain("--state");
+    expect(client.get).not.toHaveBeenCalled();
   });
 
   it("should print the planned nomination without --yes", async () => {

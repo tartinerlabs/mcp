@@ -135,7 +135,7 @@ const QUERY = {
   "fields[nominations]": NOMINATION_FIELDS,
   include: ["relatedApps", "inAppEvents"],
   "fields[apps]": ["name"],
-  "fields[appEvents]": ["referenceName"],
+  // Apple rejects every fields[appEvents] name here; only the event ids are read.
   "limit[relatedApps]": 50,
   "limit[inAppEvents]": 50,
 };
@@ -165,26 +165,53 @@ export const nominationsInput = z.object({
   cursor: cursorSchema,
 });
 
-/** The team's nominations, latest change first. */
+/**
+ * The team's nominations, latest change first. Apple takes one filter[state]
+ * value per request, so each state is its own request (and page).
+ */
 export async function listNominations(
   client: AscClient,
   input: z.output<typeof nominationsInput>,
 ) {
-  const response = await client.get<AscDocument<NominationAttributes>>(
-    "/v1/nominations",
-    {
-      "filter[state]": input.state ?? ["DRAFT", "SUBMITTED"],
-      "filter[type]": input.type,
-      "filter[relatedApps]": input.app,
-      sort: "-lastModifiedDate",
-      limit: input.limit,
-      cursor: input.cursor,
-      ...QUERY,
-    },
+  const states = input.state ?? ["DRAFT", "SUBMITTED"];
+  if (input.cursor && states.length > 1) {
+    throw new InvalidInputError(
+      "--cursor continues one state's list; give that state alone with --state.",
+    );
+  }
+  const responses = await Promise.all(
+    states.map((state) =>
+      client.get<AscDocument<NominationAttributes>>("/v1/nominations", {
+        "filter[state]": state,
+        "filter[type]": input.type,
+        "filter[relatedApps]": input.app,
+        sort: "-lastModifiedDate",
+        limit: input.limit,
+        cursor: input.cursor,
+        ...QUERY,
+      }),
+    ),
+  );
+  const nominations = responses
+    .flatMap((response) => response.data.map(shapeNomination))
+    .sort((a, b) =>
+      (b.lastModifiedDate ?? "").localeCompare(a.lastModifiedDate ?? ""),
+    );
+  const [only] = responses;
+  if (states.length === 1 && only) {
+    return { nominations, ...pageInfo(only) };
+  }
+  const pages = responses.map(pageInfo);
+  const nextCursors = Object.fromEntries(
+    pages.flatMap((page, index) =>
+      page.nextCursor ? [[states[index], page.nextCursor]] : [],
+    ),
   );
   return {
-    nominations: response.data.map(shapeNomination),
-    ...pageInfo(response),
+    nominations,
+    total: pages.reduce((sum, page) => sum + (page.total ?? 0), 0),
+    hasMore: pages.some((page) => page.hasMore),
+    ...(Object.keys(nextCursors).length > 0 ? { nextCursors } : {}),
   };
 }
 
