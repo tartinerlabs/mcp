@@ -400,7 +400,8 @@ node apps/aso/dist/index.js competitors diff <id> <id> --snapshot competitors-us
 | `diagnostics <build-id>` | A build's top diagnostic signatures, heaviest first: hangs, disk writes or launches (`--type HANGS`). |
 | `diagnostics logs <signature-id>` | A signature's logs: device, OS and app version, and for each call stack the heaviest path of frames, marking the frame Apple blames (up to 3 stacks and 40 frames each). |
 | `xcode-cloud products` | Xcode Cloud products with their app (`--app <app-id>` for one app's). |
-| `xcode-cloud workflows <product-id>` | A product's workflows: enabled or not, repository, last change and actions. |
+| `xcode-cloud workflows <product-id>` | A product's workflows: enabled or not, repository, project or workspace path, last change and actions. |
+| `xcode-cloud workflows set <workflow-id> --project apps/ios/App.xcodeproj` | Changes a workflow's project or workspace path (relative to the repository root), `--name`, `--description`, `--enabled`/`--no-enabled` and `--clean`/`--no-clean`. Without `--yes` it prints the current and new values; with `--yes` it sends only the fields that differ. |
 | `xcode-cloud runs <workflow-id>` | A workflow's build runs, newest first: progress, result, start reason, branch or tag, pull request, commit and issue counts. Apple has no branch filter, so `--branch main` filters the page that was read. |
 | `xcode-cloud run <run-id>` | One build run: its status, then each action with its issues (errors, warnings, analyzer warnings, test failures) and, for a test action with failures, its failed tests with the devices they failed on. |
 | `xcode-cloud artifacts <run-id>` | A run's artifacts per action (logs, archives, result bundles): type, file name, size and download link. Nothing is downloaded. |

@@ -534,6 +534,8 @@ import {
   rerunRun,
   runInput,
   runsInput,
+  setWorkflow,
+  setWorkflowInput,
   startInput,
   startRun,
   waitForRun,
@@ -4512,7 +4514,7 @@ export function createProgram(
   const xcodeCloud = program
     .command("xcode-cloud")
     .description(
-      "Xcode Cloud: products, workflows, build runs and, for one run, its actions, issues, failed tests and artifacts; start or rerun a build. Needs a key whose role can access Xcode Cloud.",
+      "Xcode Cloud: products, workflows, build runs and, for one run, its actions, issues, failed tests and artifacts; change a workflow, start or rerun a build. Needs a key whose role can access Xcode Cloud.",
     );
 
   xcodeCloud
@@ -4538,10 +4540,10 @@ export function createProgram(
       );
     });
 
-  xcodeCloud
+  const workflows = xcodeCloud
     .command("workflows")
     .description(
-      "A product's workflows: enabled or not, repository, last change and actions (build, test, analyze, archive).",
+      "A product's workflows: enabled or not, repository, project or workspace path, last change and actions (build, test, analyze, archive).",
     )
     .argument("<product-id>", "product id from xcode-cloud products")
     .option(...(LIMIT as [string, string, string]))
@@ -4552,6 +4554,40 @@ export function createProgram(
         workflowsInput,
         { productId, ...options },
         listWorkflows,
+      );
+    });
+
+  workflows
+    .command("set")
+    .description(
+      "Change a workflow's name, description, project or workspace path, whether it is enabled and whether its builds are clean. Without --yes, prints the current and new values. Needs a key whose role can edit Xcode Cloud workflows.",
+    )
+    .argument("<workflow-id>", "workflow id from xcode-cloud workflows")
+    .option("--name <name>", "the workflow's name")
+    .option("--description <text>", "the workflow's description")
+    .option(
+      "--project <path>",
+      "the .xcodeproj or .xcworkspace to build, relative to the repository root",
+    )
+    .option("--enabled", "enable the workflow")
+    .option("--no-enabled", "disable the workflow")
+    .option("--clean", "make every build clean, without cached derived data")
+    .option("--no-clean", "let builds use cached derived data")
+    .option(...YES)
+    .action(async (workflowId: string, options, command: Command) => {
+      await runWrite(
+        command,
+        setWorkflowInput,
+        {
+          workflowId,
+          name: options.name,
+          description: options.description,
+          containerFilePath: options.project,
+          isEnabled: options.enabled,
+          isClean: options.clean,
+          yes: options.yes,
+        },
+        setWorkflow,
       );
     });
 

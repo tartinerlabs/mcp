@@ -96,6 +96,7 @@ interface WorkflowAttributes {
   description?: string;
   isEnabled?: boolean;
   isLockedForEditing?: boolean;
+  isClean?: boolean;
   lastModifiedDate?: string;
   containerFilePath?: string;
   actions?: {
@@ -167,6 +168,101 @@ export async function listWorkflows(
     }),
     ...pageInfo(response),
   };
+}
+
+const WORKFLOW_FIELDS = [
+  "name",
+  "description",
+  "containerFilePath",
+  "isEnabled",
+  "isClean",
+] as const;
+type WorkflowField = (typeof WORKFLOW_FIELDS)[number];
+
+export const setWorkflowInput = z
+  .object({
+    workflowId: idSchema("xcode-cloud workflows"),
+    name: z.string().trim().min(1).optional(),
+    description: z.string().trim().optional(),
+    containerFilePath: z
+      .string()
+      .trim()
+      .min(1)
+      .refine((path) => !path.startsWith("/"), {
+        message:
+          "Give the project or workspace path relative to the repository root, such as apps/ios/App.xcodeproj.",
+      })
+      .optional(),
+    isEnabled: z.boolean().optional(),
+    isClean: z.boolean().optional(),
+    yes: z.boolean().default(false),
+  })
+  .refine(
+    (input) => WORKFLOW_FIELDS.some((field) => input[field] !== undefined),
+    {
+      message:
+        "Give at least one field to change, such as --project, --name or --enabled.",
+    },
+  );
+
+/**
+ * Changes a workflow's name, description, project or workspace path, whether
+ * it is enabled and whether its builds are clean. Without `yes`, shows the
+ * current and new values.
+ */
+export async function setWorkflow(
+  client: AscClient,
+  input: z.output<typeof setWorkflowInput>,
+) {
+  return withRoleHint(async () => {
+    const { data } = await client.get<{
+      data: AscResource<
+        Pick<WorkflowAttributes, WorkflowField | "isLockedForEditing">
+      >;
+    }>(`/v1/ciWorkflows/${input.workflowId}`, {
+      "fields[ciWorkflows]": [...WORKFLOW_FIELDS, "isLockedForEditing"],
+    });
+    const given = WORKFLOW_FIELDS.filter((field) => input[field] !== undefined);
+    const current: Partial<Record<WorkflowField, string | boolean | null>> = {};
+    const update: Partial<Record<WorkflowField, string | boolean>> = {};
+    for (const field of given) {
+      current[field] = data.attributes?.[field] ?? null;
+      update[field] = input[field] as string | boolean;
+    }
+    const changed = given.filter((field) => current[field] !== update[field]);
+    const workflow = {
+      id: data.id,
+      name: data.attributes?.name,
+      isLockedForEditing: data.attributes?.isLockedForEditing,
+    };
+    if (!input.yes) {
+      return {
+        dryRun: true,
+        action: "set",
+        workflow,
+        current,
+        update,
+        changes: changed.length > 0,
+      };
+    }
+    if (changed.length > 0) {
+      await client.patch(`/v1/ciWorkflows/${input.workflowId}`, {
+        data: {
+          type: "ciWorkflows",
+          id: input.workflowId,
+          attributes: Object.fromEntries(
+            changed.map((field) => [field, update[field]]),
+          ),
+        },
+      });
+    }
+    return {
+      dryRun: false,
+      action: "set",
+      workflowId: input.workflowId,
+      changed,
+    };
+  });
 }
 
 interface IssueCounts {
