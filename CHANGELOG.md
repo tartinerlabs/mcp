@@ -1,3 +1,10 @@
+## [0.40.0](https://github.com/tartinerlabs/mcp/compare/v0.39.1...v0.40.0) (2026-12-13)
+
+### Features
+
+* **core:** add send_feedback tool via PostHog ([602c02d](https://github.com/tartinerlabs/mcp/commit/602c02d204d52d57d61c30618f75084f052c67f5))
+* **core:** send MCP tool calls to PostHog ([8423041](https://github.com/tartinerlabs/mcp/commit/842304103a5cc24de6a922ef8de73dcce57dfb5d))
+
 ## [0.39.1](https://github.com/tartinerlabs/mcp/compare/v0.39.0...v0.39.1) (2026-12-10)
 
 ### Bug Fixes
