@@ -337,12 +337,20 @@ export async function missingAccessibilityAnswers(
 
 export const submitVersionInput = z.object({
   versionId: versionIdSchema,
+  withDraftItems: z.boolean().default(false),
   yes: z.boolean().default(false),
 });
 
 /**
  * Submits a version for App Review on its own: it goes into a new review
- * submission, or one being prepared that holds nothing else. Refuses a
+ * submission, or one being prepared that holds nothing else, or, with
+ * `withDraftItems`, one being prepared with other items, which go to review
+ * with it. Whether Apple accepts a version into a draft with no platform
+ * that holds an in-app purchase added for another platform is unverified;
+ * a website draft holding an in-app purchase was seen taking the platform
+ * of the first version added (IOS), while the website put the other
+ * platform's version in a separate submission, so expect Apple to refuse
+ * the second platform. Refuses a
  * version that is not being prepared or rejected, has no valid build or an
  * unanswered export compliance question, is already submitted, whose age
  * rating or accessibility declarations have unanswered questions, or whose
@@ -423,10 +431,19 @@ export async function submitVersion(
     version.appId,
     version.platform,
     item,
+    { allowOthers: input.withDraftItems, allowFlag: "--with-draft-items" },
   );
   const base = { action: "submit", ...summary(version), build };
   if (!input.yes) {
-    return { dryRun: true, ...base, reviewSubmissionId: draft.id ?? null };
+    return {
+      dryRun: true,
+      ...base,
+      reviewSubmissionId: draft.id ?? null,
+      ...(input.withDraftItems && {
+        draftPlatform: draft.platform,
+        draftItems: draft.others,
+      }),
+    };
   }
   const submitted = await write(() =>
     submitForReview(client, version.appId, version.platform, draft, item),

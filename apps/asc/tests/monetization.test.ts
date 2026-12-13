@@ -475,6 +475,68 @@ describe("iap writes", () => {
     );
   });
 
+  it("should print an in-app purchase's review screenshot", async () => {
+    const { provider } = mock({
+      "/v2/inAppPurchases/IAP1/appStoreReviewScreenshot": {
+        data: {
+          type: "inAppPurchaseAppStoreReviewScreenshots",
+          id: "SHOT",
+          attributes: {
+            fileName: "review.png",
+            fileSize: 1234,
+            imageAsset: { templateUrl: "x", width: 1290, height: 2796 },
+            assetDeliveryState: { state: "COMPLETE" },
+          },
+        },
+      },
+    });
+    const result = await run(["iap", "review-screenshot", "IAP1"], provider);
+    expect(result.exitCode).toBe(0);
+    expect(result.json()).toEqual({
+      iapId: "IAP1",
+      screenshot: {
+        id: "SHOT",
+        fileName: "review.png",
+        fileSize: 1234,
+        width: 1290,
+        height: 2796,
+        state: "COMPLETE",
+      },
+    });
+  });
+
+  it("should print null when a subscription has no review screenshot", async () => {
+    const { client, provider } = mock({});
+    const result = await run(
+      ["subscriptions", "review-screenshot", "SUB1"],
+      provider,
+    );
+    expect(result.exitCode).toBe(0);
+    expect(client.get).toHaveBeenCalledWith(
+      "/v1/subscriptions/SUB1/appStoreReviewScreenshot",
+    );
+    expect(result.json()).toEqual({ subscriptionId: "SUB1", screenshot: null });
+  });
+
+  it("should still parse the subscription review screenshot upload", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "asc-shot-"));
+    const file = join(dir, "review.png");
+    await writeFile(file, new Uint8Array([1, 2, 3]));
+    const { client, provider } = mock({});
+    const result = await run(
+      ["subscriptions", "review-screenshot", "upload", "SUB1", "--file", file],
+      provider,
+    );
+    expect(result.exitCode).toBe(0);
+    expect(result.json()).toMatchObject({
+      dryRun: true,
+      subscriptionId: "SUB1",
+      file: "review.png",
+      replaces: null,
+    });
+    expect(client.post).not.toHaveBeenCalled();
+  });
+
   it("should refuse to submit a product missing metadata", async () => {
     const { client, provider } = mock({
       "/v2/inAppPurchases/IAP1": {
@@ -511,6 +573,154 @@ describe("iap writes", () => {
         },
       },
     });
+  });
+
+  it("should ask for --app in a dry run without it", async () => {
+    const { client, provider } = mock({
+      "/v2/inAppPurchases/IAP1": {
+        data: {
+          type: "inAppPurchases",
+          id: "IAP1",
+          attributes: { state: "READY_TO_SUBMIT" },
+        },
+      },
+    });
+    const result = await run(["iap", "submit", "IAP1"], provider);
+    expect(result.exitCode).toBe(0);
+    const output = JSON.parse(result.stdout);
+    expect(output.dryRun).toBe(true);
+    expect(output.firstInAppPurchase).toBeNull();
+    expect(output.note).toContain("Pass --app");
+    expect(client.post).not.toHaveBeenCalled();
+  });
+
+  it("should refuse to submit an app's first in-app purchase", async () => {
+    const { client, provider } = mock({
+      "/v2/inAppPurchases/IAP1": {
+        data: {
+          type: "inAppPurchases",
+          id: "IAP1",
+          attributes: { state: "READY_TO_SUBMIT" },
+        },
+      },
+      "/v1/apps/123/inAppPurchasesV2": list([
+        {
+          type: "inAppPurchases",
+          id: "IAP1",
+          attributes: { state: "READY_TO_SUBMIT" },
+        },
+        {
+          type: "inAppPurchases",
+          id: "IAP2",
+          attributes: { state: "MISSING_METADATA" },
+        },
+      ]),
+      "/v1/apps/123/subscriptionGroups": list([
+        { type: "subscriptionGroups", id: "G1", attributes: {} },
+      ]),
+      "/v1/subscriptionGroups/G1/subscriptions": list([
+        {
+          type: "subscriptions",
+          id: "SUB1",
+          attributes: { state: "WAITING_FOR_REVIEW" },
+        },
+      ]),
+    });
+    const dry = await run(["iap", "submit", "IAP1", "--app", "123"], provider);
+    expect(dry.exitCode).toBe(0);
+    expect(JSON.parse(dry.stdout)).toMatchObject({
+      dryRun: true,
+      firstInAppPurchase: true,
+      note: expect.stringContaining("App Store Connect website"),
+    });
+    expect(client.get).toHaveBeenCalledWith(
+      "/v1/apps/123/inAppPurchasesV2",
+      expect.objectContaining({ "fields[inAppPurchases]": "state" }),
+    );
+
+    const result = await run(
+      ["iap", "submit", "IAP1", "--app", "123", "--yes"],
+      provider,
+    );
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain("[invalid_input]");
+    expect(result.stderr).toContain("first in-app purchase");
+    expect(client.post).not.toHaveBeenCalled();
+  });
+
+  it("should submit when another of the app's purchases was approved", async () => {
+    const { client, provider } = mock({
+      "/v2/inAppPurchases/IAP1": {
+        data: {
+          type: "inAppPurchases",
+          id: "IAP1",
+          attributes: { state: "READY_TO_SUBMIT" },
+        },
+      },
+      "/v1/apps/123/inAppPurchasesV2": list([
+        {
+          type: "inAppPurchases",
+          id: "IAP1",
+          attributes: { state: "READY_TO_SUBMIT" },
+        },
+        {
+          type: "inAppPurchases",
+          id: "IAP0",
+          attributes: { state: "DEVELOPER_REMOVED_FROM_SALE" },
+        },
+      ]),
+    });
+    const result = await run(
+      ["iap", "submit", "IAP1", "--app", "123", "--yes"],
+      provider,
+    );
+    expect(result.exitCode).toBe(0);
+    expect(client.post).toHaveBeenCalledWith(
+      "/v1/inAppPurchaseSubmissions",
+      expect.anything(),
+    );
+  });
+  it("should submit when one of the app's subscriptions was approved", async () => {
+    const { client, provider } = mock({
+      "/v2/inAppPurchases/IAP1": {
+        data: {
+          type: "inAppPurchases",
+          id: "IAP1",
+          attributes: { state: "READY_TO_SUBMIT" },
+        },
+      },
+      "/v1/apps/123/inAppPurchasesV2": list([
+        {
+          type: "inAppPurchases",
+          id: "IAP1",
+          attributes: { state: "READY_TO_SUBMIT" },
+        },
+      ]),
+      "/v1/apps/123/subscriptionGroups": list([
+        { type: "subscriptionGroups", id: "G1", attributes: {} },
+      ]),
+      "/v1/subscriptionGroups/G1/subscriptions": list([
+        {
+          type: "subscriptions",
+          id: "SUB1",
+          attributes: { state: "APPROVED" },
+        },
+      ]),
+    });
+    const dry = await run(["iap", "submit", "IAP1", "--app", "123"], provider);
+    expect(JSON.parse(dry.stdout)).toMatchObject({
+      dryRun: true,
+      firstInAppPurchase: false,
+    });
+    const result = await run(
+      ["iap", "submit", "IAP1", "--app", "123", "--yes"],
+      provider,
+    );
+    expect(result.exitCode).toBe(0);
+    expect(client.post).toHaveBeenCalledWith(
+      "/v1/inAppPurchaseSubmissions",
+      expect.anything(),
+    );
   });
 });
 

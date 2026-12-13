@@ -910,6 +910,26 @@ interface ScreenshotAttributes {
   fileSize?: number;
   uploadOperations?: UploadOperation[];
   assetDeliveryState?: { state?: string } | null;
+  // Checked against a live in-app purchase review screenshot.
+  imageAsset?: { width?: number; height?: number } | null;
+}
+
+/** The product's review screenshot, or null when Apple answers 404 (none set). */
+async function readReviewScreenshot(client: AscClient, currentPath: string) {
+  const current = await unlessMissing(
+    client.get<{ data: AscResource<ScreenshotAttributes> | null }>(currentPath),
+  );
+  const screenshot = current?.data ?? null;
+  if (!screenshot) return null;
+  const attributes = screenshot.attributes ?? {};
+  return {
+    id: screenshot.id,
+    fileName: attributes.fileName ?? null,
+    fileSize: attributes.fileSize ?? null,
+    width: attributes.imageAsset?.width ?? null,
+    height: attributes.imageAsset?.height ?? null,
+    state: attributes.assetDeliveryState?.state ?? null,
+  };
 }
 
 interface ScreenshotTarget {
@@ -938,22 +958,11 @@ async function uploadReviewScreenshot(
   if (bytes.length === 0) {
     throw new InvalidInputError(`${basename(target.file)} is empty.`);
   }
-  const current = await unlessMissing(
-    client.get<{ data: AscResource<ScreenshotAttributes> | null }>(
-      target.currentPath,
-    ),
-  );
-  const old = current?.data ?? null;
+  const old = await readReviewScreenshot(client, target.currentPath);
   const plan = {
     file: basename(target.file),
     fileSize: bytes.length,
-    replaces: old
-      ? {
-          id: old.id,
-          fileName: old.attributes?.fileName ?? null,
-          state: old.attributes?.assetDeliveryState?.state ?? null,
-        }
-      : null,
+    replaces: old,
   };
   if (!target.yes) return { dryRun: true, ...plan };
   if (old) await client.delete(`/v1/${target.type}/${old.id}`);
@@ -1013,6 +1022,24 @@ export const reviewScreenshotInput = z.object({
   yes: z.boolean().default(false),
 });
 
+export const reviewScreenshotReadInput = z.object({
+  id: idSchema("iap or subscriptions"),
+});
+
+/** The screenshot App Review sees for an in-app purchase, or null when none is set. */
+export async function getIapReviewScreenshot(
+  client: AscClient,
+  input: z.output<typeof reviewScreenshotReadInput>,
+) {
+  return {
+    iapId: input.id,
+    screenshot: await readReviewScreenshot(
+      client,
+      `/v2/inAppPurchases/${input.id}/appStoreReviewScreenshot`,
+    ),
+  };
+}
+
 /** Uploads the screenshot App Review sees for an in-app purchase, replacing any old one. */
 export async function uploadIapReviewScreenshot(
   client: AscClient,
@@ -1043,12 +1070,28 @@ const SUBMITTABLE = new Set([
 
 export const submitIapInput = z.object({
   iapId: idSchema("iap"),
+  app: appIdSchema.optional(),
   yes: z.boolean().default(false),
 });
 
 /**
- * Submits an in-app purchase for review. Apple reviews a product's first
- * submission with the next app version submitted, so it waits for one.
+ * States of a purchase that Apple has approved at some point. Taken from
+ * the state names; that a REMOVED_FROM_SALE purchase was always approved
+ * first is unverified.
+ */
+const APPROVED_BEFORE = new Set([
+  "APPROVED",
+  "DEVELOPER_REMOVED_FROM_SALE",
+  "REMOVED_FROM_SALE",
+]);
+
+/**
+ * Submits an in-app purchase for review. Apple takes an app's first
+ * in-app purchase only on the App Store Connect website, added for review
+ * with an app version, and answers this API with a 409. Apple's purchase
+ * resource has no `app` relationship, so that case is checked only when
+ * `--app` names the app: with none of its purchases or subscriptions ever
+ * approved, the dry run says so and `--yes` refuses before posting.
  */
 export async function submitIap(
   client: AscClient,
@@ -1059,7 +1102,55 @@ export async function submitIap(
   );
   const product = shapeIap(data);
   requireSubmittable(product.state, `In-app purchase ${input.iapId}`);
-  if (!input.yes) return { dryRun: true, inAppPurchase: product };
+  let firstInAppPurchase: boolean | null = null;
+  if (input.app) {
+    const purchases = await readList(
+      client,
+      `/v1/apps/${input.app}/inAppPurchasesV2`,
+      { "fields[inAppPurchases]": "state" },
+    );
+    const approved = (items: AscResource<Attributes>[]) =>
+      items.some((item) => APPROVED_BEFORE.has(String(item.attributes?.state)));
+    firstInAppPurchase = !approved(purchases.data);
+    // inAppPurchasesV2 leaves out auto-renewable subscriptions, so an
+    // approved subscription also counts as a prior approval. Whether Apple
+    // counts it toward the first in-app purchase is unverified; when it
+    // does not, Apple's 409 says so.
+    if (firstInAppPurchase) {
+      const groups = await readList(
+        client,
+        `/v1/apps/${input.app}/subscriptionGroups`,
+        { "fields[subscriptionGroups]": "referenceName" },
+      );
+      for (const group of groups.data) {
+        const subscriptions = await readList(
+          client,
+          `/v1/subscriptionGroups/${group.id}/subscriptions`,
+          { "fields[subscriptions]": "state" },
+        );
+        if (approved(subscriptions.data)) {
+          firstInAppPurchase = false;
+          break;
+        }
+      }
+    }
+  }
+  const firstNote =
+    "This is the app's first in-app purchase: Apple reviews it only with an app version. On the App Store Connect website, add it for review on the version's page (In-App Purchases and Subscriptions) and submit the version.";
+  if (!input.yes) {
+    return {
+      dryRun: true,
+      inAppPurchase: product,
+      firstInAppPurchase,
+      note:
+        firstInAppPurchase === true
+          ? firstNote
+          : firstInAppPurchase === null
+            ? "Pass --app <app-id> to check whether this is the app's first in-app purchase, which Apple accepts only with an app version on the website."
+            : undefined,
+    };
+  }
+  if (firstInAppPurchase) throw new InvalidInputError(firstNote);
   await client.post("/v1/inAppPurchaseSubmissions", {
     data: {
       type: "inAppPurchaseSubmissions",
@@ -1473,6 +1564,20 @@ export async function setSubscriptionAvailability(
     });
   }
   return { dryRun: false, ...plan };
+}
+
+/** The screenshot App Review sees for a subscription, or null when none is set. */
+export async function getSubscriptionReviewScreenshot(
+  client: AscClient,
+  input: z.output<typeof reviewScreenshotReadInput>,
+) {
+  return {
+    subscriptionId: input.id,
+    screenshot: await readReviewScreenshot(
+      client,
+      `/v1/subscriptions/${input.id}/appStoreReviewScreenshot`,
+    ),
+  };
 }
 
 /** Uploads the screenshot App Review sees for a subscription, replacing any old one. */

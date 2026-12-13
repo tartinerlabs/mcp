@@ -60,7 +60,10 @@ export interface AscClient {
    * for a 204, which relationship changes return.
    */
   post<T>(path: string, body: unknown): Promise<T>;
-  /** Updates a resource with a JSON:API body; resolves to the updated document. */
+  /**
+   * Updates a resource with a JSON:API body; resolves to the updated
+   * document, or undefined for a 204, which relationship changes return.
+   */
   patch<T>(path: string, body: unknown): Promise<T>;
   /**
    * Resolves when Apple answers 2xx (usually 204, with no body). Removing
@@ -205,7 +208,7 @@ export async function createAscClient(
     return response.status === 204 ? NO_CONTENT : data;
   }
 
-  /** A JSON body is required, except a POST may answer 204. */
+  /** A JSON body is required, except a POST or PATCH may answer 204. */
   function json<T>(data: unknown, allowNoContent = false): T {
     if (data === NO_CONTENT && allowNoContent) return undefined as T;
     if (data === undefined || data === NO_CONTENT) {
@@ -243,7 +246,7 @@ export async function createAscClient(
       return json<T>(await request("POST", apiUrl(path), body), true);
     },
     async patch<T>(path: string, body: unknown): Promise<T> {
-      return json<T>(await request("PATCH", apiUrl(path), body));
+      return json<T>(await request("PATCH", apiUrl(path), body), true);
     },
     async delete(path: string, body?: unknown): Promise<void> {
       await request("DELETE", apiUrl(path), body);
