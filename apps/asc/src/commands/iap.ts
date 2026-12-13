@@ -910,8 +910,7 @@ interface ScreenshotAttributes {
   fileSize?: number;
   uploadOperations?: UploadOperation[];
   assetDeliveryState?: { state?: string } | null;
-  // Not listed by Apple's documentation search; taken from the other image
-  // resources' shape (unverified).
+  // Checked against a live in-app purchase review screenshot.
   imageAsset?: { width?: number; height?: number } | null;
 }
 
