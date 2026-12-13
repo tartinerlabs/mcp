@@ -1729,7 +1729,7 @@ export function createProgram(
   subscriptions
     .command("price")
     .description(
-      "Price a subscription in every territory from the base territory's price, using Apple's equalized price points, with any territories priced by hand. Existing subscribers keep their price unless --no-preserve-current-price; then Apple tells them, and asks for consent to an increase where required. Without --yes, prints the current, scheduled and new prices.",
+      "Price a subscription in every territory from the base territory's price, using Apple's equalized price points, with any territories priced by hand or, for a multiseat subscription, volume pricing tiers that Apple equalizes. Existing subscribers keep their price unless --no-preserve-current-price; then Apple tells them, and asks for consent to an increase where required. Without --yes, prints the current, scheduled and new prices, with Apple's preview of how each change affects existing subscribers.",
     )
     .argument(
       "<subscription-id>",
@@ -1738,6 +1738,11 @@ export function createProgram(
     .option(...PRICE_OPTIONS.base)
     .option(...PRICE_OPTIONS.price)
     .option(...PRICE_OPTIONS.override, collectList)
+    .option(
+      "--tier <seats=price>",
+      "a volume pricing tier for multiseat subscriptions: from that many seats, each seat costs the base territory's nearest price point, such as 5=8.99; up to four, comma-separated or repeated",
+      collectList,
+    )
     .option("--start-date <date>", "when the new price starts (default: now)")
     .option(
       "--no-preserve-current-price",

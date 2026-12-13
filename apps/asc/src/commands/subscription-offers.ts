@@ -94,7 +94,7 @@ async function offerPrices(
   territories?: string[],
 ): Promise<OfferPrice[]> {
   const priced = (
-    await readSubscriptionPrices(client, `/v1/subscriptions/${id}`, today())
+    await readSubscriptionPrices(client, id, today())
   ).prices.flatMap((price) => price.territory ?? []);
   if (priced.length === 0) {
     throw new InvalidInputError(

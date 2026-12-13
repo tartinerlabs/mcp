@@ -31,6 +31,7 @@ import {
   dateSchema,
   equalizations,
   inlinePrices,
+  nearestPricePoint,
   overridesSchema,
   type PricePoint,
   planSchedule,
@@ -435,7 +436,7 @@ export async function getSubscription(
     `${base}/subscriptionLocalizations`,
   );
   const availability = await readPlanAvailabilities(client, base);
-  const prices = await readSubscriptionPrices(client, base, on);
+  const prices = await readSubscriptionPrices(client, input.subscriptionId, on);
   const introductory = await readList(client, `${base}/introductoryOffers`, {
     include: ["subscriptionPricePoint", "territory"],
   });
@@ -488,23 +489,100 @@ export async function getSubscription(
   };
 }
 
+/** A volume pricing tier: from `minQuantity` seats, each seat costs this price point. */
+interface PriceTier {
+  minQuantity: number | null;
+  pricePointId: string | null;
+  customerPrice: string | null;
+  proceeds: string | null;
+}
+
+/** The IDs of the resources a to-many relationship names. */
+function relatedIds(resource: AscResource<unknown>, name: string): string[] {
+  const data: unknown = resource.relationships?.[name]?.data;
+  return Array.isArray(data) ? data.map((item: { id: string }) => item.id) : [];
+}
+
+/**
+ * A subscription's volume pricing tiers by tier ID, with each tier's price.
+ * Prices only name their tiers, so the tiers and their price points are read
+ * from `/v1/subscriptionPriceTiers`.
+ */
+async function readPriceTiers(
+  client: AscClient,
+  subscriptionId: string,
+): Promise<Map<string, PriceTier>> {
+  const document = await readList(client, "/v1/subscriptionPriceTiers", {
+    "filter[subscription]": [subscriptionId],
+    include: ["subscriptionPricePoint"],
+  });
+  return new Map(
+    document.data.map((tier) => {
+      const point = related<{ customerPrice?: string; proceeds?: string }>(
+        document,
+        tier,
+        "subscriptionPricePoint",
+      );
+      return [
+        tier.id,
+        {
+          minQuantity: (tier.attributes?.minQuantity as number) ?? null,
+          pricePointId:
+            tier.relationships?.subscriptionPricePoint?.data?.id ?? null,
+          customerPrice: point?.customerPrice ?? null,
+          proceeds: point?.proceeds ?? null,
+        },
+      ];
+    }),
+  );
+}
+
 /**
  * Each territory's price in effect today (the latest start on or before
- * today) and its scheduled changes. Apple keeps a subscription's past
- * prices in the same list.
+ * today) and its scheduled changes, with any volume pricing tiers. Apple
+ * keeps a subscription's past prices in the same list.
  */
 export async function readSubscriptionPrices(
   client: AscClient,
-  base: string,
+  subscriptionId: string,
   on: string,
 ) {
-  const document = await readList(client, `${base}/prices`, {
-    include: ["subscriptionPricePoint", "territory"],
-  });
-  const current = new Map<string, ReturnType<typeof shapePrice>>();
+  const document = await readList(
+    client,
+    `/v1/subscriptions/${subscriptionId}/prices`,
+    {
+      include: ["subscriptionPricePoint", "territory", "additionalPriceTiers"],
+      "limit[additionalPriceTiers]": 50,
+    },
+  );
+  const tiers = document.data.some(
+    (price) => relatedIds(price, "additionalPriceTiers").length > 0,
+  )
+    ? await readPriceTiers(client, subscriptionId)
+    : new Map<string, PriceTier>();
+  const current = new Map<
+    string,
+    ReturnType<typeof shapePrice> & { additionalPriceTiers?: PriceTier[] }
+  >();
   const scheduled = [];
   for (const price of document.data) {
-    const shaped = shapePrice(document, price, "subscriptionPricePoint");
+    const tierIds = relatedIds(price, "additionalPriceTiers");
+    const shaped = {
+      ...shapePrice(document, price, "subscriptionPricePoint"),
+      ...(tierIds.length > 0
+        ? {
+            additionalPriceTiers: tierIds.map(
+              (id) =>
+                tiers.get(id) ?? {
+                  minQuantity: null,
+                  pricePointId: null,
+                  customerPrice: null,
+                  proceeds: null,
+                },
+            ),
+          }
+        : {}),
+    };
     const start = shaped.startDate?.slice(0, 10) ?? null;
     if (start !== null && start > on) {
       scheduled.push(shaped);
@@ -1408,22 +1486,201 @@ export async function planSubscriptionPrices(
     .sort((a, b) => a.territory.localeCompare(b.territory));
 }
 
-export const priceSubscriptionInput = z.object({
-  subscriptionId: idSchema("subscriptions"),
-  baseTerritory: territorySchema,
-  price: priceSchema,
-  override: overridesSchema,
-  startDate: dateSchema.optional(),
-  preserveCurrentPrice: z.boolean().default(true),
-  yes: z.boolean().default(false),
-});
+/**
+ * `--tier 5=8.99`: from 5 seats, each seat costs the base territory's price
+ * point nearest to 8.99. Apple takes up to four tiers beside the base price.
+ */
+export const tiersSchema = z
+  .array(
+    z
+      .string()
+      .trim()
+      .regex(
+        /^\d+=\d+(\.\d+)?$/,
+        "Each --tier must be a seat count and per-seat price such as 5=8.99.",
+      )
+      .transform((value) => {
+        const [quantity = "", price = ""] = value.split("=");
+        return { minQuantity: Number(quantity), price: Number(price) };
+      }),
+  )
+  .max(4, "Apple takes at most four additional price tiers.")
+  .refine(
+    (tiers) => tiers.every((tier) => tier.minQuantity >= 2),
+    "A tier's seat count must be at least 2; the base price covers one seat.",
+  )
+  .refine(
+    (tiers) =>
+      new Set(tiers.map((tier) => tier.minQuantity)).size === tiers.length,
+    "Give each tier's seat count once.",
+  )
+  .transform((tiers) => tiers.sort((a, b) => a.minQuantity - b.minQuantity))
+  .default([]);
+
+export const priceSubscriptionInput = z
+  .object({
+    subscriptionId: idSchema("subscriptions"),
+    baseTerritory: territorySchema,
+    price: priceSchema,
+    override: overridesSchema,
+    tier: tiersSchema,
+    startDate: dateSchema.optional(),
+    preserveCurrentPrice: z.boolean().default(true),
+    yes: z.boolean().default(false),
+  })
+  .refine((input) => input.tier.length === 0 || input.override.length === 0, {
+    message:
+      "--tier and --override cannot be combined: Apple equalizes the tiers from the base territory's price.",
+    path: ["tier"],
+  });
+
+/** A tier of a new price: from `minQuantity` seats, each seat costs `pricePointId`. */
+interface PlannedTier {
+  minQuantity: number;
+  pricePointId: string;
+  customerPrice: string | null;
+  proceeds: string | null;
+}
+
+/**
+ * Volume pricing tiers for every territory: each tier's nearest price point
+ * in the base territory, then Apple's tier equalization for the others
+ * (`/v1/subscriptionPriceTierEqualizations`, which computes and stores
+ * nothing). The equalization names price points only, so their prices come
+ * from each base tier point's own equalizations.
+ */
+async function planPriceTiers(
+  client: AscClient,
+  subscriptionId: string,
+  base: PricePoint,
+  tiers: { minQuantity: number; price: number }[],
+): Promise<Map<string, PlannedTier[]>> {
+  const byTerritory = new Map<string, PlannedTier[]>();
+  if (tiers.length === 0) return byTerritory;
+  const pointsPath = `/v1/subscriptions/${subscriptionId}/pricePoints`;
+  const baseTiers: PlannedTier[] = [];
+  const prices = new Map<string, PricePoint>();
+  for (const tier of tiers) {
+    const point = await nearestPricePoint(
+      client,
+      pointsPath,
+      base.territory,
+      tier.price,
+    );
+    baseTiers.push({
+      minQuantity: tier.minQuantity,
+      pricePointId: point.id,
+      customerPrice: point.customerPrice,
+      proceeds: point.proceeds,
+    });
+    for (const equal of await equalizations(
+      client,
+      `/v1/subscriptionPricePoints/${point.id}/equalizations`,
+    )) {
+      prices.set(equal.id, equal);
+    }
+  }
+  byTerritory.set(base.territory, baseTiers);
+  const result = await client.post<{
+    data?: AscResource<{
+      equalizedPrices?: {
+        territoryId?: string;
+        additionalPriceTiers?: {
+          minQuantity: number;
+          subscriptionPricePointId: string;
+        }[];
+      }[];
+    }>;
+  }>("/v1/subscriptionPriceTierEqualizations", {
+    data: {
+      type: "subscriptionPriceTierEqualizations",
+      attributes: {
+        additionalPriceTiers: baseTiers.map((tier) => ({
+          minQuantity: tier.minQuantity,
+          subscriptionPricePointId: tier.pricePointId,
+        })),
+      },
+      relationships: {
+        subscription: relationship("subscriptions", subscriptionId),
+        basePricePoint: relationship("subscriptionPricePoints", base.id),
+      },
+    },
+  });
+  for (const entry of result?.data?.attributes?.equalizedPrices ?? []) {
+    if (!entry.territoryId || entry.territoryId === base.territory) continue;
+    byTerritory.set(
+      entry.territoryId,
+      (entry.additionalPriceTiers ?? []).map((tier) => ({
+        minQuantity: tier.minQuantity,
+        pricePointId: tier.subscriptionPricePointId,
+        customerPrice:
+          prices.get(tier.subscriptionPricePointId)?.customerPrice ?? null,
+        proceeds: prices.get(tier.subscriptionPricePointId)?.proceeds ?? null,
+      })),
+    );
+  }
+  return byTerritory;
+}
+
+/**
+ * How each new price changes existing subscribers' prices, from Apple's
+ * price change preview (`/v1/subscriptionPriceChangePreviews`, which
+ * computes and stores nothing), for the territories already priced.
+ */
+async function previewPriceChange(
+  client: AscClient,
+  subscriptionId: string,
+  planned: PricePoint[],
+  tiers: Map<string, PlannedTier[]>,
+  startDate: string,
+): Promise<Map<string, string | null>> {
+  if (planned.length === 0) return new Map();
+  const result = await client.post<{
+    data?: AscResource<{
+      changeResults?: { territoryId?: string; changeType?: string }[];
+    }>;
+  }>("/v1/subscriptionPriceChangePreviews", {
+    data: {
+      type: "subscriptionPriceChangePreviews",
+      attributes: {
+        proposedChanges: planned.map((point) => ({
+          territoryId: point.territory,
+          startDate,
+          basePricePointId: point.id,
+          ...((tiers.get(point.territory) ?? []).length > 0
+            ? {
+                additionalPriceTiers: (tiers.get(point.territory) ?? []).map(
+                  (tier) => ({
+                    minQuantity: tier.minQuantity,
+                    subscriptionPricePointId: tier.pricePointId,
+                  }),
+                ),
+              }
+            : {}),
+        })),
+      },
+      relationships: {
+        subscription: relationship("subscriptions", subscriptionId),
+      },
+    },
+  });
+  return new Map(
+    (result?.data?.attributes?.changeResults ?? []).flatMap((change) =>
+      change.territoryId
+        ? [[change.territoryId, change.changeType ?? null] as const]
+        : [],
+    ),
+  );
+}
 
 /**
  * Prices a subscription in every territory from the base territory's price,
- * one price per territory as Apple's API takes them. For a live
- * subscription, existing subscribers keep their price unless
- * `preserveCurrentPrice` is false; then Apple tells them of the change, and
- * asks for their consent to an increase where the law requires it.
+ * one price per territory as Apple's API takes them, with any volume
+ * pricing tiers. For a live subscription, existing subscribers keep their
+ * price unless `preserveCurrentPrice` is false; then Apple tells them of the
+ * change, and asks for their consent to an increase where the law requires
+ * it. The dry run shows Apple's preview of that change for each territory
+ * already priced.
  */
 export async function priceSubscription(
   client: AscClient,
@@ -1431,31 +1688,66 @@ export async function priceSubscription(
 ) {
   const base = `/v1/subscriptions/${input.subscriptionId}`;
   const { data } = await client.get<{ data: AscResource<Attributes> }>(base);
-  const current = await readSubscriptionPrices(client, base, today());
+  const current = await readSubscriptionPrices(
+    client,
+    input.subscriptionId,
+    today(),
+  );
   const planned = await planSubscriptionPrices(
     client,
     input.subscriptionId,
     input,
   );
+  const basePoint = planned.find(
+    (point) => point.territory === input.baseTerritory,
+  );
+  const tiers = basePoint
+    ? await planPriceTiers(client, input.subscriptionId, basePoint, input.tier)
+    : new Map<string, PlannedTier[]>();
   const plan = {
     subscription: shapeSubscription(data),
     startDate: input.startDate ?? null,
     preserveCurrentPrice: input.preserveCurrentPrice,
     currentPrices: current.prices,
     scheduledPrices: current.scheduledPrices,
-    newPrices: planned.map((point) => ({
+    ...(input.tier.length > 0
+      ? {
+          territoriesWithoutTiers: planned
+            .filter((point) => !tiers.get(point.territory)?.length)
+            .map((point) => point.territory),
+        }
+      : {}),
+  };
+  const newPrices = (changes?: Map<string, string | null>) =>
+    planned.map((point) => ({
       territory: point.territory,
       customerPrice: point.customerPrice,
       proceeds: point.proceeds,
       ...(point.requestedPrice === undefined
         ? {}
         : { requestedPrice: point.requestedPrice }),
-    })),
-  };
-  if (!input.yes) return { dryRun: true, ...plan };
+      ...(tiers.get(point.territory)?.length
+        ? { additionalPriceTiers: tiers.get(point.territory) }
+        : {}),
+      ...(changes?.has(point.territory)
+        ? { changeType: changes.get(point.territory) }
+        : {}),
+    }));
+  if (!input.yes) {
+    const priced = new Set(current.prices.map((price) => price.territory));
+    const changes = await previewPriceChange(
+      client,
+      input.subscriptionId,
+      planned.filter((point) => priced.has(point.territory)),
+      tiers,
+      input.startDate ?? today(),
+    );
+    return { dryRun: true, ...plan, newPrices: newPrices(changes) };
+  }
   const done: string[] = [];
   try {
     for (const point of planned) {
+      const pointTiers = tiers.get(point.territory) ?? [];
       await client.post("/v1/subscriptionPrices", {
         data: {
           type: "subscriptionPrices",
@@ -1470,8 +1762,33 @@ export async function priceSubscription(
               "subscriptionPricePoints",
               point.id,
             ),
+            ...(pointTiers.length > 0
+              ? {
+                  additionalPriceTiers: {
+                    data: pointTiers.map((_, index) => ({
+                      type: "subscriptionPriceTiers",
+                      id: `\${tier-${index}}`,
+                    })),
+                  },
+                }
+              : {}),
           },
         },
+        ...(pointTiers.length > 0
+          ? {
+              included: pointTiers.map((tier, index) => ({
+                type: "subscriptionPriceTiers",
+                id: `\${tier-${index}}`,
+                attributes: { minQuantity: tier.minQuantity },
+                relationships: {
+                  subscriptionPricePoint: relationship(
+                    "subscriptionPricePoints",
+                    tier.pricePointId,
+                  ),
+                },
+              })),
+            }
+          : {}),
       });
       done.push(point.territory);
     }
@@ -1481,7 +1798,7 @@ export async function priceSubscription(
       { cause: error },
     );
   }
-  return { dryRun: false, ...plan };
+  return { dryRun: false, ...plan, newPrices: newPrices() };
 }
 
 export const subscriptionAvailabilityInput = z.object({

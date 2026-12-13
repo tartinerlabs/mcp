@@ -920,6 +920,276 @@ describe("subscription writes", () => {
     expect(result.stderr).toContain("1 of 3 territories were priced (GBR)");
   });
 
+  it("should preview the change for priced territories in the dry run and write nothing", async () => {
+    const { client, provider } = mock(subscriptionRoutes(), {
+      "POST /v1/subscriptionPriceChangePreviews": {
+        data: {
+          type: "subscriptionPriceChangePreviews",
+          id: "P1",
+          attributes: {
+            changeResults: [
+              { territoryId: "USA", changeType: "INCREASE_PRESERVABLE" },
+              { territoryId: "GBR", changeType: "NO_CHANGE" },
+            ],
+          },
+        },
+      },
+    });
+    const result = await run(
+      [
+        "subscriptions",
+        "price",
+        "SUB1",
+        "--base-territory",
+        "USA",
+        "--price",
+        "9.99",
+        "--start-date",
+        "2027-01-01",
+      ],
+      provider,
+    );
+    expect(result.exitCode).toBe(0);
+    expect(client.post).toHaveBeenCalledTimes(1);
+    expect(client.post).toHaveBeenCalledWith(
+      "/v1/subscriptionPriceChangePreviews",
+      {
+        data: {
+          type: "subscriptionPriceChangePreviews",
+          attributes: {
+            proposedChanges: [
+              {
+                territoryId: "GBR",
+                startDate: "2027-01-01",
+                basePricePointId: "PP-GBR-9",
+              },
+              {
+                territoryId: "USA",
+                startDate: "2027-01-01",
+                basePricePointId: "PP-USA-9",
+              },
+            ],
+          },
+          relationships: {
+            subscription: { data: { type: "subscriptions", id: "SUB1" } },
+          },
+        },
+      },
+    );
+    const output = result.json();
+    expect(output.dryRun).toBe(true);
+    expect(
+      output.newPrices.map(
+        (price: { territory: string; changeType?: string }) => [
+          price.territory,
+          price.changeType,
+        ],
+      ),
+    ).toEqual([
+      ["GBR", "NO_CHANGE"],
+      ["JPN", undefined],
+      ["USA", "INCREASE_PRESERVABLE"],
+    ]);
+  });
+
+  it("should price volume tiers from Apple's tier equalization", async () => {
+    const { client, provider } = mock(subscriptionRoutes(), {
+      "POST /v1/subscriptionPriceTierEqualizations": {
+        data: {
+          type: "subscriptionPriceTierEqualizations",
+          id: "E1",
+          attributes: {
+            equalizedPrices: [
+              {
+                territoryId: "USA",
+                basePricePointId: "PP-USA-9",
+                additionalPriceTiers: [
+                  { minQuantity: 5, subscriptionPricePointId: "PP-USA-1" },
+                ],
+              },
+              {
+                territoryId: "GBR",
+                basePricePointId: "PP-GBR-9",
+                additionalPriceTiers: [
+                  { minQuantity: 5, subscriptionPricePointId: "PP-GBR-1" },
+                ],
+              },
+            ],
+          },
+        },
+      },
+    });
+    const result = await run(
+      [
+        "subscriptions",
+        "price",
+        "SUB1",
+        "--base-territory",
+        "USA",
+        "--price",
+        "9.99",
+        "--tier",
+        "5=1",
+        "--yes",
+      ],
+      provider,
+    );
+    expect(result.exitCode).toBe(0);
+    expect(client.post).toHaveBeenCalledWith(
+      "/v1/subscriptionPriceTierEqualizations",
+      {
+        data: {
+          type: "subscriptionPriceTierEqualizations",
+          attributes: {
+            additionalPriceTiers: [
+              { minQuantity: 5, subscriptionPricePointId: "PP-USA-1" },
+            ],
+          },
+          relationships: {
+            subscription: { data: { type: "subscriptions", id: "SUB1" } },
+            basePricePoint: {
+              data: { type: "subscriptionPricePoints", id: "PP-USA-9" },
+            },
+          },
+        },
+      },
+    );
+    const prices = vi
+      .mocked(client.post)
+      .mock.calls.filter(([path]) => path === "/v1/subscriptionPrices");
+    expect(prices).toHaveLength(3);
+    expect(prices[0]?.[1]).toEqual({
+      data: {
+        type: "subscriptionPrices",
+        attributes: { startDate: null, preserveCurrentPrice: true },
+        relationships: {
+          subscription: { data: { type: "subscriptions", id: "SUB1" } },
+          territory: { data: { type: "territories", id: "GBR" } },
+          subscriptionPricePoint: {
+            data: { type: "subscriptionPricePoints", id: "PP-GBR-9" },
+          },
+          additionalPriceTiers: {
+            data: [{ type: "subscriptionPriceTiers", id: "${tier-0}" }],
+          },
+        },
+      },
+      included: [
+        {
+          type: "subscriptionPriceTiers",
+          id: "${tier-0}",
+          attributes: { minQuantity: 5 },
+          relationships: {
+            subscriptionPricePoint: {
+              data: { type: "subscriptionPricePoints", id: "PP-GBR-1" },
+            },
+          },
+        },
+      ],
+    });
+    // JPN came back without tiers, so it is priced without them and listed.
+    expect(prices[1]?.[1]).not.toHaveProperty("included");
+    const output = result.json();
+    expect(output.territoriesWithoutTiers).toEqual(["JPN"]);
+    expect(output.newPrices[0].additionalPriceTiers).toEqual([
+      {
+        minQuantity: 5,
+        pricePointId: "PP-GBR-1",
+        customerPrice: "0.99",
+        proceeds: "0",
+      },
+    ]);
+  });
+
+  it("should refuse tiers combined with hand-priced territories", async () => {
+    const { client, provider } = mock(subscriptionRoutes());
+    const result = await run(
+      [
+        "subscriptions",
+        "price",
+        "SUB1",
+        "--base-territory",
+        "USA",
+        "--price",
+        "9.99",
+        "--tier",
+        "5=1",
+        "--override",
+        "JPN=1400",
+      ],
+      provider,
+    );
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain("--tier and --override cannot be combined");
+    expect(client.get).not.toHaveBeenCalled();
+  });
+
+  it("should read the tiers of current prices", async () => {
+    const { provider } = mock(
+      subscriptionRoutes({
+        "/v1/subscriptions/SUB1/prices": list([
+          {
+            type: "subscriptionPrices",
+            id: "PR-USA",
+            attributes: { startDate: PAST },
+            relationships: {
+              territory: { data: { type: "territories", id: "USA" } },
+              subscriptionPricePoint: {
+                data: { type: "subscriptionPricePoints", id: "SP-USA" },
+              },
+              additionalPriceTiers: {
+                data: [{ type: "subscriptionPriceTiers", id: "T1" }],
+              },
+            },
+          },
+        ]),
+        "/v1/subscriptionPriceTiers": (query: AscQuery) => {
+          expect(query["filter[subscription]"]).toEqual(["SUB1"]);
+          return list(
+            [
+              {
+                type: "subscriptionPriceTiers",
+                id: "T1",
+                attributes: { minQuantity: 10 },
+                relationships: {
+                  subscriptionPricePoint: {
+                    data: { type: "subscriptionPricePoints", id: "PP-USA-1" },
+                  },
+                },
+              },
+            ],
+            [
+              {
+                ...point("PP-USA-1", "USA", "0.99"),
+                type: "subscriptionPricePoints",
+              },
+            ],
+          );
+        },
+      }),
+    );
+    const result = await run(
+      [
+        "subscriptions",
+        "price",
+        "SUB1",
+        "--base-territory",
+        "USA",
+        "--price",
+        "9.99",
+      ],
+      provider,
+    );
+    expect(result.exitCode).toBe(0);
+    expect(result.json().currentPrices[0].additionalPriceTiers).toEqual([
+      {
+        minQuantity: 10,
+        pricePointId: "PP-USA-1",
+        customerPrice: "0.99",
+        proceeds: "0",
+      },
+    ]);
+  });
+
   it("should create a plan availability when the subscription has none", async () => {
     const { client, provider } = mock({
       "/v1/subscriptions/SUB1/planAvailabilities": list([]),
