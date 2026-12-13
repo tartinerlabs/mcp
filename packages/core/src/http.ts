@@ -24,8 +24,11 @@ export interface McpEndpointOptions {
  * What PostHog records about a tool call: its name, duration, outcome and the
  * calling client, never arguments, results or error text (users' site data),
  * and no `context`, `llm_model` or `conversation_id` arguments added to tools.
+ * Agents also get a `send_feedback` tool, whose reports are sent as
+ * `$mcp_feedback` events.
  */
 const ANALYTICS_OPTIONS = {
+  collectFeedback: true,
   context: false,
   captureModel: false,
   enableConversationId: false,

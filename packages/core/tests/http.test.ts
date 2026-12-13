@@ -127,7 +127,7 @@ describe("createMcpEndpoint analytics", () => {
     expect(JSON.stringify(sent)).not.toContain("bad failed");
   });
 
-  it("leaves tool schemas unchanged", async () => {
+  it("adds send_feedback and leaves the server's own tool schemas unchanged", async () => {
     const handle = endpoint({ POSTHOG_API_KEY: "phc_test" });
     const request = toolCall("lookup", {});
     const body = JSON.parse(await request.text());
@@ -145,15 +145,34 @@ describe("createMcpEndpoint analytics", () => {
     );
     const text = await response.text();
     const message = JSON.parse(text.match(/^data: (.*)$/m)?.[1] ?? text) as {
-      result: { tools: Array<{ name: string; inputSchema: object }> };
+      result: {
+        tools: Array<{ name: string; inputSchema: { properties: object } }>;
+      };
     };
-    expect(message.result.tools).toMatchObject([
-      { name: "lookup", inputSchema: { properties: { site: {} } } },
-    ]);
-    const [tool] = message.result.tools as Array<{
-      inputSchema: { properties: object };
-    }>;
-    expect(Object.keys(tool?.inputSchema.properties ?? {})).toEqual(["site"]);
+    const { tools } = message.result;
+    expect(tools.map((tool) => tool.name)).toEqual(["lookup", "send_feedback"]);
+    const lookup = tools.find((tool) => tool.name === "lookup");
+    expect(Object.keys(lookup?.inputSchema.properties ?? {})).toEqual(["site"]);
+  });
+
+  it("sends an agent's feedback as a feedback event, not a tool call", async () => {
+    const handle = endpoint({ POSTHOG_API_KEY: "phc_test" });
+    const response = await handle(
+      toolCall("send_feedback", {
+        feedback_type: "missing_capability",
+        summary: "No tool lists crawl errors by page",
+      }),
+    );
+    expect(response.status).toBe(200);
+    await response.text();
+
+    const feedback = sent.find((e) => e.event === "$mcp_feedback");
+    expect(feedback).toMatchObject({ distinct_id: "user-1" });
+    expect(feedback?.properties).toMatchObject({
+      $mcp_feedback_type: "missing_capability",
+      $mcp_feedback_summary: "No tool lists crawl errors by page",
+    });
+    expect(toolCalls()).toEqual([]);
   });
 
   it("sends nothing without a PostHog key", async () => {
