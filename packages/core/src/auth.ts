@@ -1,7 +1,7 @@
 import { cimd } from "@better-auth/cimd";
+import { fetchClientMetadataResource } from "@better-auth/cimd/node";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
 import { mcp } from "@better-auth/mcp";
-import type { ClientMetadataResourceFetch } from "@better-auth/oauth-provider";
 import {
   type BetterAuthOptions,
   type BetterAuthPlugin,
@@ -11,19 +11,11 @@ import { jwt } from "better-auth/plugins";
 import { type Env, processEnv } from "./env.ts";
 
 export interface AuthOptions {
-  /** Any app's Drizzle database: node-postgres on Neon, or D1. */
+  /** The app's Drizzle database: node-postgres on Neon. */
   db: Parameters<typeof drizzleAdapter>[0];
   schema: Record<string, unknown>;
   /** Google OAuth scopes requested at sign-in. */
   scopes: string[];
-  /** @default "pg" */
-  provider?: "pg" | "sqlite";
-  /** @default true for "pg", false for "sqlite" (D1 rejects BEGIN) */
-  transaction?: boolean;
-  /** CIMD metadata transport, such as `@better-auth/cimd/node` on Node. */
-  fetchClientMetadataResource: ClientMetadataResourceFetch;
-  /** Keeps background work alive after the response, e.g. a Worker's `waitUntil`. */
-  backgroundTasks?: (promise: Promise<unknown>) => void;
   /** @default process.env */
   env?: Env;
   /** Extra Better Auth plugins, added after the built-in ones. */
@@ -45,10 +37,6 @@ export function createAuth({
   db,
   schema,
   scopes,
-  provider = "pg",
-  transaction = provider === "pg",
-  fetchClientMetadataResource,
-  backgroundTasks,
   env = processEnv(),
   plugins = [],
   accountLinking,
@@ -59,10 +47,10 @@ export function createAuth({
     baseURL: env.BETTER_AUTH_URL,
     secret: env.BETTER_AUTH_SECRET,
     database: drizzleAdapter(db, {
-      provider,
+      provider: "pg",
       schema,
       usePlural: true,
-      transaction,
+      transaction: true,
     }),
     socialProviders: {
       google: {
@@ -82,7 +70,6 @@ export function createAuth({
     session: { disableSessionRefresh: true },
     advanced: {
       database: { generateId: "uuid" },
-      backgroundTasks: backgroundTasks && { handler: backgroundTasks },
     },
     plugins: [
       jwt(),

@@ -1,4 +1,3 @@
-import { fetchClientMetadataResource } from "@better-auth/cimd/node";
 import { createAuth } from "@repo/core/auth";
 import { db } from "../db/index.ts";
 import * as schema from "../db/schema/auth.ts";
@@ -17,5 +16,4 @@ export const auth = createAuth({
   db,
   schema,
   scopes: SCOPES,
-  fetchClientMetadataResource,
 });
