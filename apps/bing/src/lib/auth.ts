@@ -1,4 +1,3 @@
-import { fetchClientMetadataResource } from "@better-auth/cimd/node";
 import { createAuth } from "@repo/core/auth";
 import { genericOAuth } from "better-auth/plugins";
 import { BING_PROVIDER_ID, bingAccountSubject } from "../connect.ts";
@@ -37,7 +36,6 @@ export const auth = createAuth({
   db,
   schema,
   scopes: [],
-  fetchClientMetadataResource,
   plugins: [bing],
   accountLinking: {
     allowDifferentEmails: true,
