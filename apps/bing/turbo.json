@@ -12,7 +12,9 @@
         "GOOGLE_CLIENT_SECRET",
         "BING_CLIENT_ID",
         "BING_CLIENT_SECRET",
-        "LOG_LEVEL"
+        "LOG_LEVEL",
+        "POSTHOG_API_KEY",
+        "POSTHOG_HOST"
       ]
     }
   }

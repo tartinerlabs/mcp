@@ -149,6 +149,8 @@ Vercel runs the Hono app in `apps/gsc/src/index.ts` as a single function ([Hono 
 | `GOOGLE_CLIENT_SECRET` | Yes | Web application OAuth client secret. |
 | `GSC_ENABLE_WRITE` | No | `true` requests the `webmasters` write scope from Google and adds the `submit_sitemap` tool. Off by default. |
 | `LOG_LEVEL` | No | Log level (`info` by default, `silent` to disable). Logs are JSON lines on stdout; tokens, secrets, cookies and `Authorization` headers are redacted. |
+| `POSTHOG_API_KEY` | No | PostHog project token. When set, each tool call is sent to PostHog's MCP analytics as a `$mcp_tool_call` event (tool, duration, failure and its `tool_error_kind`, calling client, the signed-in user's internal ID), never tool arguments, results or error text. |
+| `POSTHOG_HOST` | No | PostHog ingestion host, `https://us.i.posthog.com` by default (`https://eu.i.posthog.com` for EU projects). |
 
 ### Deploy
 
