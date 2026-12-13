@@ -51,7 +51,7 @@ interface Setup {
     version?: string;
     items?: string[];
   }[];
-  drafts?: { id: string; items: string[] }[];
+  drafts?: { id: string; platform?: string | null; items: string[] }[];
   ageRating?: Record<string, unknown>;
   accessibility?: Record<string, unknown>[];
   reviewDetail?: Record<string, unknown> | null;
@@ -156,7 +156,10 @@ function releaseClient({
           ? drafts.map((draft) => ({
               type: "reviewSubmissions",
               id: draft.id,
-              attributes: { state: "READY_FOR_REVIEW" },
+              attributes: {
+                state: "READY_FOR_REVIEW",
+                platform: draft.platform ?? null,
+              },
             }))
           : submissions.map((submission) => ({
               type: "reviewSubmissions",
@@ -187,7 +190,14 @@ function releaseClient({
             id: `I${index}`,
             relationships: id.startsWith("V")
               ? { appStoreVersion: { data: { type: "appStoreVersions", id } } }
-              : { appEvent: { data: { type: "appEvents", id } } },
+              : id.startsWith("IAP")
+                ? {
+                    appStoreVersion: { data: null },
+                    inAppPurchaseVersion: {
+                      data: { type: "inAppPurchaseVersions", id },
+                    },
+                  }
+                : { appEvent: { data: { type: "appEvents", id } } },
           })),
           links,
         });
@@ -306,16 +316,25 @@ describe("versions attach-build", () => {
     );
   });
 
-  it("should attach the build with --yes", async () => {
+  it("should attach the build with --yes whatever the PATCH returns", async () => {
     const { client, provider } = releaseClient();
+    vi.mocked(client.patch).mockResolvedValueOnce(undefined);
     const result = await run(
       ["versions", "attach-build", "V1", "B2", "--yes"],
       provider,
     );
     expect(result.exitCode).toBe(0);
+    expect(result.stderr).toBe("");
     expect(client.patch).toHaveBeenCalledWith(
       "/v1/appStoreVersions/V1/relationships/build",
       { data: { type: "builds", id: "B2" } },
+    );
+    expect(JSON.parse(result.stdout)).toEqual(
+      expect.objectContaining({
+        dryRun: false,
+        action: "attach-build",
+        changes: true,
+      }),
     );
   });
 
@@ -423,6 +442,164 @@ describe("versions submit", () => {
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("1 other item(s)");
     noWrites(client);
+  });
+
+  it("should name a draft's own platform and items and mention --with-draft-items", async () => {
+    const { client, provider } = releaseClient({
+      drafts: [{ id: "RS5", platform: null, items: ["IAP1", "E1"] }],
+    });
+    const result = await run(["versions", "submit", "V1"], provider);
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain(
+      "review submission RS5 (no platform yet) is being prepared with 2 other item(s)",
+    );
+    expect(result.stderr).toContain("inAppPurchaseVersion IAP1, appEvent E1");
+    expect(result.stderr).toContain("--with-draft-items");
+    expect(result.stderr).not.toContain("IOS");
+    noWrites(client);
+  });
+
+  it("should name the draft's platform when it has one", async () => {
+    const { provider } = releaseClient({
+      drafts: [{ id: "RS5", platform: "IOS", items: ["E1"] }],
+    });
+    const result = await run(["versions", "submit", "V1"], provider);
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain("review submission RS5 (IOS)");
+  });
+
+  it("should list the draft's other items with --with-draft-items and no --yes", async () => {
+    const { client, provider } = releaseClient({
+      drafts: [{ id: "RS5", platform: null, items: ["IAP1"] }],
+    });
+    const result = await run(
+      ["versions", "submit", "V1", "--with-draft-items"],
+      provider,
+    );
+    expect(result.exitCode).toBe(0);
+    noWrites(client);
+    expect(JSON.parse(result.stdout)).toEqual(
+      expect.objectContaining({
+        dryRun: true,
+        reviewSubmissionId: "RS5",
+        draftPlatform: null,
+        draftItems: [{ relationship: "inAppPurchaseVersion", id: "IAP1" }],
+      }),
+    );
+  });
+
+  it("should add the version to the draft and submit it all with --with-draft-items --yes", async () => {
+    const { client, provider } = releaseClient({
+      drafts: [{ id: "RS5", platform: null, items: ["IAP1"] }],
+    });
+    const result = await run(
+      ["versions", "submit", "V1", "--with-draft-items", "--yes"],
+      provider,
+    );
+    expect(result.exitCode).toBe(0);
+    expect(client.post).toHaveBeenCalledTimes(1);
+    expect(client.post).toHaveBeenCalledWith("/v1/reviewSubmissionItems", {
+      data: {
+        type: "reviewSubmissionItems",
+        relationships: {
+          reviewSubmission: { data: { type: "reviewSubmissions", id: "RS5" } },
+          appStoreVersion: { data: { type: "appStoreVersions", id: "V1" } },
+        },
+      },
+    });
+    expect(client.patch).toHaveBeenCalledWith("/v1/reviewSubmissions/RS5", {
+      data: {
+        type: "reviewSubmissions",
+        id: "RS5",
+        attributes: { submitted: true },
+      },
+    });
+    expect(vi.mocked(client.post).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(client.patch).mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
+  it("should prefer the platform's draft to one with no platform", async () => {
+    const { client, provider } = releaseClient({
+      drafts: [
+        { id: "RS4", platform: null, items: ["IAP1"] },
+        { id: "RS5", platform: "IOS", items: ["V1"] },
+      ],
+    });
+    const result = await run(["versions", "submit", "V1", "--yes"], provider);
+    expect(result.exitCode).toBe(0);
+    expect(client.post).not.toHaveBeenCalled();
+    expect(client.patch).toHaveBeenCalledWith(
+      "/v1/reviewSubmissions/RS5",
+      expect.anything(),
+    );
+    expect(client.get).not.toHaveBeenCalledWith(
+      "/v1/reviewSubmissions/RS4/items",
+      expect.anything(),
+    );
+  });
+
+  it("should refuse when more than one draft could be the one", async () => {
+    const { client, provider } = releaseClient({
+      drafts: [
+        { id: "RS4", platform: null, items: ["IAP1"] },
+        { id: "RS5", platform: null, items: ["E1"] },
+      ],
+    });
+    const result = await run(
+      ["versions", "submit", "V1", "--with-draft-items", "--yes"],
+      provider,
+    );
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain("2 review submissions");
+    expect(result.stderr).toContain("RS4, RS5");
+    noWrites(client);
+  });
+
+  it("should read the draft's items with every item relationship included", async () => {
+    const { client, provider } = releaseClient({
+      drafts: [{ id: "RS5", platform: "IOS", items: ["V1"] }],
+    });
+    await run(["versions", "submit", "V1"], provider);
+    const relationships = [
+      "appStoreVersion",
+      "appCustomProductPageVersion",
+      "appStoreVersionExperimentV2",
+      "appEvent",
+      "backgroundAssetVersion",
+      "inAppPurchaseVersion",
+      "subscriptionVersion",
+      "subscriptionGroupVersion",
+      "retentionMessageVersion",
+      "gameCenterAchievementVersion",
+      "gameCenterActivityVersion",
+      "gameCenterChallengeVersion",
+      "gameCenterLeaderboardSetVersion",
+      "gameCenterLeaderboardVersion",
+      "appAssetLibraryImage",
+      "appAssetLibraryVideo",
+    ];
+    expect(client.get).toHaveBeenCalledWith("/v1/reviewSubmissions/RS5/items", {
+      "fields[reviewSubmissionItems]": ["state", ...relationships],
+      include: relationships,
+      limit: 200,
+    });
+  });
+
+  it("should not add the version again when the draft already holds it", async () => {
+    const { client, provider } = releaseClient({
+      drafts: [{ id: "RS5", platform: "IOS", items: ["IAP1", "V1"] }],
+    });
+    const result = await run(
+      ["versions", "submit", "V1", "--with-draft-items", "--yes"],
+      provider,
+    );
+    expect(result.exitCode).toBe(0);
+    expect(client.post).not.toHaveBeenCalled();
+    expect(client.patch).toHaveBeenCalledWith(
+      "/v1/reviewSubmissions/RS5",
+      expect.anything(),
+    );
   });
 
   it.each([

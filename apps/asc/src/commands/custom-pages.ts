@@ -491,46 +491,114 @@ export interface ReviewItem {
 }
 
 /**
- * The app's review submission being prepared for the platform, if any, and
- * whether it already holds the item. Throws when it holds anything else,
- * which submitting would send for review too.
+ * The relationships a review submission item names its content by, from
+ * Apple's `ReviewSubmissionItem` relationships. Apple only returns a
+ * relationship's data when the request includes it. Checked against the
+ * live `GET /v1/reviewSubmissions/{id}/items`: it refuses
+ * `appStoreVersionExperiment` together with `appStoreVersionExperimentV2`,
+ * so only the V2 one (which page tests use) is asked for.
+ */
+const REVIEW_ITEM_RELATIONSHIPS = [
+  "appStoreVersion",
+  "appCustomProductPageVersion",
+  "appStoreVersionExperimentV2",
+  "appEvent",
+  "backgroundAssetVersion",
+  "inAppPurchaseVersion",
+  "subscriptionVersion",
+  "subscriptionGroupVersion",
+  "retentionMessageVersion",
+  "gameCenterAchievementVersion",
+  "gameCenterActivityVersion",
+  "gameCenterChallengeVersion",
+  "gameCenterLeaderboardSetVersion",
+  "gameCenterLeaderboardVersion",
+  "appAssetLibraryImage",
+  "appAssetLibraryVideo",
+];
+
+/**
+ * The app's review submission being prepared for the platform, if any,
+ * whether it already holds the item, and the other items it holds. Apple
+ * also returns a draft with no platform (the website makes one when an
+ * in-app purchase is added for review) for any platform filter, so a draft
+ * for the platform is preferred and one with no platform is used only when
+ * there is none; more than one candidate is refused. Throws when the draft
+ * holds anything else, which submitting would send for review too, unless
+ * `allowOthers`; `allowFlag` names the option that allows them.
  */
 export async function reviewDraft(
   client: AscClient,
   appId: string,
   platform: string,
   item: ReviewItem,
+  options: { allowOthers?: boolean; allowFlag?: string } = {},
 ) {
-  const drafts = await client.get<AscDocument<unknown>>(
+  const drafts = await client.get<AscDocument<{ platform?: string | null }>>(
     "/v1/reviewSubmissions",
     {
       "filter[app]": appId,
       "filter[platform]": platform,
       "filter[state]": "READY_FOR_REVIEW",
       "fields[reviewSubmissions]": ["platform", "state"],
-      limit: 1,
+      limit: 200,
     },
   );
-  const draft = drafts.data[0];
-  if (!draft) return { id: undefined, alreadyAdded: false };
+  const forPlatform = drafts.data.filter(
+    (entry) => entry.attributes?.platform === platform,
+  );
+  const candidates =
+    forPlatform.length > 0
+      ? forPlatform
+      : drafts.data.filter((entry) => !entry.attributes?.platform);
+  if (candidates.length > 1) {
+    throw new InvalidInputError(
+      `The app has ${candidates.length} review submissions being prepared for ${platform}: ${candidates
+        .map((entry) => entry.id)
+        .join(", ")}. Submit or remove all but one in App Store Connect first.`,
+    );
+  }
+  const draft = candidates[0];
+  if (!draft) {
+    return { id: undefined, platform: null, alreadyAdded: false, others: [] };
+  }
   const items = await client.get<AscDocument<unknown>>(
     `/v1/reviewSubmissions/${draft.id}/items`,
     {
-      "fields[reviewSubmissionItems]": ["state", item.relationship],
-      include: item.relationship,
+      "fields[reviewSubmissionItems]": ["state", ...REVIEW_ITEM_RELATIONSHIPS],
+      include: REVIEW_ITEM_RELATIONSHIPS,
       limit: 200,
     },
   );
   const alreadyAdded = items.data.some(
     (entry) => entry.relationships?.[item.relationship]?.data?.id === item.id,
   );
-  const others = items.data.length - (alreadyAdded ? 1 : 0);
-  if (others > 0) {
+  const others = items.data
+    .filter(
+      (entry) => entry.relationships?.[item.relationship]?.data?.id !== item.id,
+    )
+    .map((entry) => {
+      const [relationship, content] =
+        Object.entries(entry.relationships ?? {}).find(
+          ([, value]) => value?.data?.id,
+        ) ?? [];
+      return content?.data?.id
+        ? { relationship, id: content.data.id }
+        : { relationship: "reviewSubmissionItem", id: entry.id };
+    });
+  const draftPlatform = draft.attributes?.platform ?? null;
+  if (others.length > 0 && !options.allowOthers) {
     throw new InvalidInputError(
-      `The app's ${platform} review submission ${draft.id} is being prepared with ${others} other item(s), which submitting would send for review too. Submit or remove them in App Store Connect first.`,
+      `The app's review submission ${draft.id} (${draftPlatform ?? "no platform yet"}) is being prepared with ${others.length} other item(s), which submitting would send for review too: ${others
+        .map((other) => `${other.relationship} ${other.id}`)
+        .join(", ")}. Submit or remove them in App Store Connect first${
+        options.allowFlag
+          ? `, or pass ${options.allowFlag} to submit them with this one`
+          : ""
+      }.`,
     );
   }
-  return { id: draft.id, alreadyAdded };
+  return { id: draft.id, platform: draftPlatform, alreadyAdded, others };
 }
 
 /**
