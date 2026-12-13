@@ -1,3 +1,10 @@
+## [0.42.0](https://github.com/tartinerlabs/mcp/compare/v0.41.0...v0.42.0) (2026-12-13)
+
+### Features
+
+* **asc:** add price tiers and change preview ([809b64e](https://github.com/tartinerlabs/mcp/commit/809b64eeed4a6d2945379623be225639851bbbde))
+* **asc:** warn on blocked territories in check ([932c65f](https://github.com/tartinerlabs/mcp/commit/932c65fd817ec91eb8e79c9bb7cffb4e8de7161f))
+
 ## [0.41.0](https://github.com/tartinerlabs/mcp/compare/v0.40.0...v0.41.0) (2026-12-13)
 
 ### Features
