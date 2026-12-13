@@ -53,6 +53,11 @@ interface Setup {
   reviewDetail?: Record<string, unknown> | null;
   noPrice?: boolean;
   available?: boolean;
+  territories?: {
+    territory: string;
+    available: boolean;
+    contentStatuses: string[];
+  }[];
   contentRights?: string | null;
   primaryCategory?: string | null;
 }
@@ -90,6 +95,7 @@ function checkClient({
   },
   noPrice = false,
   available = true,
+  territories,
   contentRights = "DOES_NOT_USE_THIRD_PARTY_CONTENT",
   primaryCategory = "UTILITIES",
 }: Setup = {}) {
@@ -230,16 +236,23 @@ function checkClient({
         data: { type: "appAvailabilities", id: "AV1", attributes: {} },
       }),
     "/v2/appAvailabilities/AV1/territoryAvailabilities": () =>
-      page([
-        {
+      page(
+        (
+          territories ?? [
+            { territory: "USA", available, contentStatuses: ["AVAILABLE"] },
+          ]
+        ).map((item, index) => ({
           type: "territoryAvailabilities",
-          id: "TA1",
-          attributes: { available },
-          relationships: {
-            territory: { data: { type: "territories", id: "USA" } },
+          id: `TA${index}`,
+          attributes: {
+            available: item.available,
+            contentStatuses: item.contentStatuses,
           },
-        },
-      ]),
+          relationships: {
+            territory: { data: { type: "territories", id: item.territory } },
+          },
+        })),
+      ),
   };
   const fail = () => Promise.reject(new Error("unexpected write"));
   const client: AscClient = {
@@ -363,6 +376,53 @@ describe("versions check", () => {
     expect(result.json().warnings).toContain(
       "screenshots: en-US has no screenshots; use screenshots upload. The App Store shows the fr-FR screenshots instead.",
     );
+  });
+
+  it("warns without blocking on territory statuses that stop sale, such as a missing ICP number", async () => {
+    const client = checkClient({
+      territories: [
+        { territory: "USA", available: true, contentStatuses: ["AVAILABLE"] },
+        {
+          territory: "CHN",
+          available: true,
+          contentStatuses: ["ICP_NUMBER_MISSING"],
+        },
+        {
+          territory: "BRA",
+          available: true,
+          contentStatuses: [
+            "PROCESSING_TO_AVAILABLE",
+            "BRAZIL_REQUIRED_TAX_ID",
+          ],
+        },
+        {
+          territory: "KOR",
+          available: false,
+          contentStatuses: ["CANNOT_SELL_GAMBLING"],
+        },
+      ],
+    });
+    const result = await run(["versions", "check", "V1"], client);
+    expect(result.exitCode).toBe(0);
+    const report = result.json();
+    expect(report).toMatchObject({
+      ready: true,
+      blocking: [],
+      checks: {
+        availability: {
+          status: "warn",
+          availableCount: 3,
+          blockedTerritories: [
+            { territory: "CHN", contentStatuses: ["ICP_NUMBER_MISSING"] },
+            { territory: "BRA", contentStatuses: ["BRAZIL_REQUIRED_TAX_ID"] },
+          ],
+        },
+      },
+    });
+    expect(report.warnings).toEqual([
+      "availability: CHN reports ICP_NUMBER_MISSING, which can stop the app being sold there; enter the ICP Filing Number in App Store Connect, since the API cannot set it.",
+      "availability: BRA reports BRAZIL_REQUIRED_TAX_ID, which can stop the app being sold there.",
+    ]);
   });
 
   it("blocks a version without a primary category or content rights declaration", async () => {

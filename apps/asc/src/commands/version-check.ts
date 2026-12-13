@@ -40,9 +40,38 @@ const ASSUMPTIONS = [
   "Screenshots: the app's primary locale needs at least one screenshot, and on iOS one of them must be in an iPhone device group (a group whose name starts with IPHONE); another locale without them shows the primary locale's, so that is a warning. iPad screenshots are required only when the app runs on iPad, which the API does not say, so a primary locale without them is a warning.",
   "Accessibility declarations: an unfinished declaration blocks, as versions submit refuses it; an app without declarations passes.",
   "Pricing and availability: the app needs a price schedule with a manual price and at least one territory where it is available.",
+  "Territory statuses: an available territory whose content statuses include anything other than an on-sale, pre-order or processing status (such as ICP_NUMBER_MISSING for China mainland, BRAZIL_REQUIRED_TAX_ID, TRADER_STATUS_NOT_PROVIDED or a CANNOT_SELL_* rating) is a warning, since it stops sale in that territory rather than App Review. Territories the app is not available in are not checked.",
   "Categories and content rights: the app info needs a primary category, and the app needs a content rights declaration.",
   "Metadata lint: the metadata lint runs with its default rules; its errors block and its warnings are warnings. With --no-url-check it makes no requests to the listing's URLs.",
 ];
+
+/**
+ * Territory content statuses that mean the app is, or is about to be, on
+ * sale or pre-order. Any other status Apple reports, such as
+ * ICP_NUMBER_MISSING for China mainland or a CANNOT_SELL_* rating, can stop
+ * sale in that territory, so it is a warning; one Apple adds later is too.
+ */
+const SELLING_STATUSES = new Set([
+  "AVAILABLE",
+  "AVAILABLE_FOR_PREORDER",
+  "AVAILABLE_FOR_PREORDER_ON_DATE",
+  "AVAILABLE_FOR_SALE_UNRELEASED_APP",
+  "PREORDER_ON_UNRELEASED_APP",
+  "PROCESSING_TO_AVAILABLE",
+  "PROCESSING_TO_PRE_ORDER",
+  "PROCESSING_TO_NOT_AVAILABLE",
+]);
+
+/** Where to fix statuses that App Store Connect's API cannot set. */
+function territoryHint(statuses: string[]): string {
+  if (statuses.some((status) => status.startsWith("ICP_NUMBER_"))) {
+    return "; enter the ICP Filing Number in App Store Connect, since the API cannot set it";
+  }
+  if (statuses.some((status) => status.startsWith("TRADER_STATUS_"))) {
+    return "; EU trader details are set in App Store Connect, since the API cannot set them";
+  }
+  return "";
+}
 
 export const checkInput = z.object({
   versionId: idSchema("versions"),
@@ -301,12 +330,25 @@ export async function checkVersion(
   const availability = await orMissing(() =>
     getAvailability(client, { appId: version.appId }),
   );
+  const blockedTerritories = (availability?.territories ?? [])
+    .filter((item) => item.available)
+    .map((item) => ({
+      territory: item.territory ?? null,
+      contentStatuses: item.contentStatuses.filter(
+        (status) => !SELLING_STATUSES.has(status),
+      ),
+    }))
+    .filter((item) => item.contentStatuses.length > 0);
   const availabilityCheck = result(
     "availability",
     !availability || availability.availableCount === 0
       ? ["the app is not available in any territory; use availability set."]
       : [],
-    { availableCount: availability?.availableCount ?? 0 },
+    { availableCount: availability?.availableCount ?? 0, blockedTerritories },
+    blockedTerritories.map(
+      ({ territory, contentStatuses }) =>
+        `${territory} reports ${contentStatuses.join(", ")}, which can stop the app being sold there${territoryHint(contentStatuses)}.`,
+    ),
   );
 
   const primaryCategory = appInfo?.categories.primaryCategory ?? null;
