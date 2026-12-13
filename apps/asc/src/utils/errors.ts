@@ -113,21 +113,57 @@ function str(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
-/** The first error of an Apple JSON:API body: `{ errors: [{ status, code, title, detail }] }`. */
-function inspect(data: unknown): { code?: string; detail?: string } {
+/**
+ * The first error of an Apple JSON:API body: `{ errors: [{ status, code,
+ * title, detail, meta }] }`. A 409 such as "cannot be reviewed, please check
+ * associated errors" keeps its reasons in `meta.associatedErrors`, an object
+ * mapping a path to an array of errors; their details are collected,
+ * without repeats, as `associated`.
+ */
+function inspect(data: unknown): {
+  code?: string;
+  detail?: string;
+  associated?: string[];
+} {
   const first =
     isRecord(data) && Array.isArray(data.errors) ? data.errors[0] : undefined;
   if (!isRecord(first)) return {};
+  const detail = str(first.detail) ?? str(first.title);
+  const associated = new Set<string>();
+  const groups =
+    isRecord(first.meta) && isRecord(first.meta.associatedErrors)
+      ? Object.values(first.meta.associatedErrors)
+      : [];
+  for (const group of groups) {
+    if (!Array.isArray(group)) continue;
+    for (const item of group) {
+      if (!isRecord(item)) continue;
+      const text = str(item.detail) ?? str(item.title) ?? str(item.code);
+      if (text && text !== detail) associated.add(text);
+    }
+  }
   return {
     code: str(first.code),
-    detail: str(first.detail) ?? str(first.title),
+    detail,
+    associated: associated.size > 0 ? [...associated] : undefined,
   };
 }
 
-function appleDetail(detail: string | undefined): string {
-  return detail
+/** Apple's message, and its associated errors' details, each part cut to MAX_APPLE_MESSAGE. */
+function appleDetail(
+  detail: string | undefined,
+  associated?: string[],
+): string {
+  const said = detail
     ? ` App Store Connect said: "${detail.slice(0, MAX_APPLE_MESSAGE)}"`
     : "";
+  if (!associated) return said;
+  const reasons = associated.join("; ");
+  const cut =
+    reasons.length > MAX_APPLE_MESSAGE
+      ? `${reasons.slice(0, MAX_APPLE_MESSAGE)}...`
+      : reasons;
+  return `${said} Associated errors: ${cut}`;
 }
 
 /** Apple's codes are hierarchical (`PARAMETER_ERROR.INVALID`), so match by prefix. */
@@ -189,7 +225,7 @@ export function classifyError(error: unknown): ClassifiedError {
 
   if (error instanceof AscApiError) {
     const { status } = error;
-    const { code, detail } = inspect(error.data);
+    const { code, detail, associated } = inspect(error.data);
     const base = { status, reason: code };
 
     // Not retried: the allowance is per key per rolling hour.
@@ -214,7 +250,7 @@ export function classifyError(error: unknown): ClassifiedError {
       return {
         ...base,
         kind: "permission",
-        message: `App Store Connect refused this request: the API key's role may not allow it, or the key may be revoked.${appleDetail(detail)}`,
+        message: `App Store Connect refused this request: the API key's role may not allow it, or the key may be revoked.${appleDetail(detail, associated)}`,
       };
     }
     if (
@@ -225,7 +261,7 @@ export function classifyError(error: unknown): ClassifiedError {
       return {
         ...base,
         kind: "not_found",
-        message: `App Store Connect found no such resource; check the app ID with the apps command.${appleDetail(detail)}`,
+        message: `App Store Connect found no such resource; check the app ID with the apps command.${appleDetail(detail, associated)}`,
       };
     }
     if (
@@ -236,7 +272,7 @@ export function classifyError(error: unknown): ClassifiedError {
       return {
         ...base,
         kind: "invalid_input",
-        message: `App Store Connect rejected the request as invalid.${appleDetail(detail)}`,
+        message: `App Store Connect rejected the request as invalid.${appleDetail(detail, associated)}`,
       };
     }
     if (status >= 500) {
@@ -249,7 +285,7 @@ export function classifyError(error: unknown): ClassifiedError {
     return {
       ...base,
       kind: "unexpected",
-      message: `App Store Connect answered with HTTP ${status}.${appleDetail(detail)}`,
+      message: `App Store Connect answered with HTTP ${status}.${appleDetail(detail, associated)}`,
     };
   }
 

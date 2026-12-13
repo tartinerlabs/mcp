@@ -197,7 +197,9 @@ import {
   createSubscriptionGroupInput,
   createSubscriptionInput,
   getIap,
+  getIapReviewScreenshot,
   getSubscription,
+  getSubscriptionReviewScreenshot,
   IAP_TYPES,
   iapAvailabilityInput,
   iapInput,
@@ -217,6 +219,7 @@ import {
   priceSubscription,
   priceSubscriptionInput,
   reviewScreenshotInput,
+  reviewScreenshotReadInput,
   SUBSCRIPTION_PERIODS,
   setIap,
   setIapAvailability,
@@ -818,15 +821,23 @@ export function createProgram(
   versions
     .command("submit")
     .description(
-      "Submit a version for App Review on its own. Refuses a version that is not being prepared or rejected, has no VALID build or an unanswered export compliance question, is already submitted, or has unanswered age rating or accessibility questions, and when the app has a review submission being prepared with other items. Without --yes, prints the app, version, build and the submission it would use. Needs a key with the Admin or App Manager role.",
+      "Submit a version for App Review on its own. Refuses a version that is not being prepared or rejected, has no VALID build or an unanswered export compliance question, is already submitted, or has unanswered age rating or accessibility questions, and when the app has a review submission being prepared with other items unless --with-draft-items. Without --yes, prints the app, version, build and the submission it would use. Needs a key with the Admin or App Manager role.",
     )
     .argument("<version-id>", "version id from the versions command")
+    .option(
+      "--with-draft-items",
+      "add the version to the app's review submission being prepared even when it holds other items, and submit them all for review",
+    )
     .option(...YES)
     .action(async (versionId: string, options, command: Command) => {
       await runWrite(
         command,
         submitVersionInput,
-        { versionId, yes: options.yes },
+        {
+          versionId,
+          withDraftItems: options.withDraftItems ?? false,
+          yes: options.yes,
+        },
         submitVersion,
       );
     });
@@ -1546,9 +1557,22 @@ export function createProgram(
       );
     });
 
-  iap
+  const iapReviewScreenshot = iap
     .command("review-screenshot")
-    .description("The screenshot App Review sees for an in-app purchase.")
+    .description(
+      "The screenshot App Review sees for an in-app purchase: id, file name and size, pixel size and delivery state, or null when none is set.",
+    )
+    .argument("<iap-id>", "in-app purchase id from the iap command")
+    .action(async (id: string, _options, command: Command) => {
+      await run(
+        command,
+        reviewScreenshotReadInput,
+        { id },
+        getIapReviewScreenshot,
+      );
+    });
+
+  iapReviewScreenshot
     .command("upload")
     .description(
       "Upload the review screenshot, replacing the old one. Without --yes, prints the file and the screenshot it replaces.",
@@ -1568,9 +1592,13 @@ export function createProgram(
   iap
     .command("submit")
     .description(
-      "Submit an in-app purchase for review. A product's first submission is reviewed with the next app version submitted. Without --yes, prints the product and its state.",
+      "Submit an in-app purchase for review. Apple takes an app's first in-app purchase only on the App Store Connect website, added for review with an app version; pass --app to check for that before submitting. Without --yes, prints the product and its state.",
     )
     .argument("<iap-id>", "in-app purchase id from the iap command")
+    .option(
+      "--app <app-id>",
+      "the purchase's app, to check whether this is its first in-app purchase",
+    )
     .option(...YES)
     .action(async (iapId: string, options, command: Command) => {
       await runWrite(command, submitIapInput, { iapId, ...options }, submitIap);
@@ -1760,9 +1788,25 @@ export function createProgram(
       );
     });
 
-  subscriptions
+  const subscriptionReviewScreenshot = subscriptions
     .command("review-screenshot")
-    .description("The screenshot App Review sees for a subscription.")
+    .description(
+      "The screenshot App Review sees for a subscription: id, file name and size, pixel size and delivery state, or null when none is set.",
+    )
+    .argument(
+      "<subscription-id>",
+      "subscription id from the subscriptions command",
+    )
+    .action(async (id: string, _options, command: Command) => {
+      await run(
+        command,
+        reviewScreenshotReadInput,
+        { id },
+        getSubscriptionReviewScreenshot,
+      );
+    });
+
+  subscriptionReviewScreenshot
     .command("upload")
     .description(
       "Upload the review screenshot, replacing the old one. Without --yes, prints the file and the screenshot it replaces.",

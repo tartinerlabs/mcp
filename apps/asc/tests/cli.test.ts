@@ -3974,7 +3974,7 @@ describe("custom-pages submit", () => {
     const result = await run(["custom-pages", "submit", "CV1"], provider);
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain(
-      "[invalid_input] The app's IOS review submission RS1 is being prepared with 1 other item(s)",
+      "[invalid_input] The app's review submission RS1 (no platform yet) is being prepared with 1 other item(s), which submitting would send for review too: reviewSubmissionItem RI1.",
     );
     expect(client.post).not.toHaveBeenCalled();
   });

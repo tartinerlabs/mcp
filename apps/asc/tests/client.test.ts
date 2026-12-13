@@ -405,6 +405,16 @@ describe("createAscClient writes", () => {
     ).resolves.toBeUndefined();
   });
 
+  it("should PATCH a relationship change and accept a 204", async () => {
+    const fetch = stubFetch(new Response(null, { status: 204 }));
+    const client = await clientFor(key("TEAMKEY001", ISSUER), fetch);
+    await expect(
+      client.patch("/v1/appStoreVersions/v1/relationships/build", {
+        data: { type: "builds", id: "b1" },
+      }),
+    ).resolves.toBeUndefined();
+  });
+
   it("should DELETE with a body when removing from a relationship", async () => {
     const fetch = stubFetch(new Response(null, { status: 204 }));
     const client = await clientFor(key("TEAMKEY001", ISSUER), fetch);

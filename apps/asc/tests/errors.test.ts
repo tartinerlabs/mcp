@@ -52,6 +52,65 @@ describe("classifyError", () => {
     expect(classified.message.length).toBeLessThan(450);
   });
 
+  it("should append the details of Apple's associated errors, without repeats", () => {
+    const reason = {
+      code: "STATE_ERROR.FIRST_IAP_MUST_BE_SUBMITTED_ON_VERSION",
+      title: "Title",
+      detail: "Submit the first in-app purchase with an app version.",
+    };
+    const classified = classifyError(
+      new AscApiError(409, {
+        errors: [
+          {
+            status: "409",
+            code: "STATE_ERROR.ENTITY_STATE_INVALID",
+            title: "Title",
+            detail:
+              "This in-app purchase cannot be reviewed, please check associated errors.",
+            meta: {
+              associatedErrors: {
+                "/v2/inAppPurchases/IAP1": [reason, reason],
+                "/v1/inAppPurchaseSubmissions": [
+                  { code: "X", detail: "A review screenshot is missing." },
+                  { code: "BARE_CODE" },
+                ],
+              },
+            },
+          },
+        ],
+      }),
+    );
+    expect(classified.kind).toBe("unexpected");
+    expect(classified.message).toContain("please check associated errors");
+    expect(classified.message).toContain(
+      "Associated errors: Submit the first in-app purchase with an app version.; A review screenshot is missing.; BARE_CODE",
+    );
+    expect(classified.message.split("Submit the first").length).toBe(2);
+  });
+
+  it("should cut long associated errors", () => {
+    const classified = classifyError(
+      new AscApiError(409, {
+        errors: [
+          {
+            code: "STATE_ERROR",
+            detail: "Check associated errors.",
+            meta: {
+              associatedErrors: {
+                "/x": Array.from({ length: 20 }, (_, index) => ({
+                  detail: `reason ${index} ${"y".repeat(100)}`,
+                })),
+              },
+            },
+          },
+        ],
+      }),
+    );
+    expect(classified.message).toContain("Associated errors: reason 0");
+    expect(classified.message).not.toContain("reason 19");
+    expect(classified.message.length).toBeLessThan(800);
+  });
+
   it("should tolerate a body that is not JSON:API, such as a 406", () => {
     expect(classifyError(new AscApiError(406, undefined))).toMatchObject({
       kind: "unexpected",
