@@ -23,9 +23,11 @@
     "@better-auth/mcp": "catalog:",
     "@better-auth/oauth-provider": "catalog:",
     "@modelcontextprotocol/server": "catalog:",
+    "@posthog/mcp": "catalog:",
     "better-auth": "catalog:",
     "better-call": "1.4.2",
     "drizzle-orm": "catalog:",
+    "posthog-node": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
