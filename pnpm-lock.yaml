@@ -204,6 +204,9 @@ catalogs:
     '@neon/config':
       specifier: 1.9.1
       version: 1.9.1
+    '@posthog/mcp':
+      specifier: 1.15.0
+      version: 1.15.0
     '@types/node':
       specifier: 26.6.5
       version: 26.6.5
@@ -237,6 +240,9 @@ catalogs:
     pg:
       specifier: 8.23.1
       version: 8.23.1
+    posthog-node:
+      specifier: 6.9.0
+      version: 6.9.0
     typescript:
       specifier: 7.0.2
       version: 7.0.2
@@ -527,6 +533,9 @@ importers:
       '@modelcontextprotocol/server':
         specifier: 'catalog:'
         version: 2.3.1
+      '@posthog/mcp':
+        specifier: 'catalog:'
+        version: 1.15.0(@modelcontextprotocol/server@2.3.1)(posthog-node@6.9.0)
       better-auth:
         specifier: 'catalog:'
         version: 1.7.10(drizzle-kit@1.0.0-rc.4)(drizzle-orm@1.0.0-rc.4(@types/pg@8.23.1)(pg@8.23.1)(zod@4.6.7))(pg@8.23.1)(vitest@5.0.5(@types/node@26.6.5)(vite@8.3.4(@types/node@26.6.5)(jiti@2.7.0)))
@@ -536,6 +545,9 @@ importers:
       drizzle-orm:
         specifier: 'catalog:'
         version: 1.0.0-rc.4(@types/pg@8.23.1)(pg@8.23.1)(zod@4.6.7)
+      posthog-node:
+        specifier: 'catalog:'
+        version: 6.9.0
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -1278,6 +1290,25 @@ packages:
   '@pnpm/npm-conf@3.0.3':
     resolution: {integrity: sha512-//0sR/cow/s4ICQaYoAobOl4aU8cjU6x/V24V7XkKotb9+O+3zySIYp146vpaobYHnxa4pZX8NkV54Z5AwbDKA==}
     engines: {node: '>=12'}
+
+  '@posthog/core@1.73.1':
+    resolution: {integrity: sha512-H2R8nVswSH2SJtWgKKcrbM8uCxTSd5TazfFeydvP2FhEqCUquB0eJ/YJRFvPFi9K3YRiRPvxuUBA+i3A+2xICg==}
+
+  '@posthog/mcp@1.15.0':
+    resolution: {integrity: sha512-7mU902sr+wzWs8x7EYAX0jpslBMJlDNOdFBy11iGJUF0dvt99Ex8Zs0cJrp64IC0ZgRBQU8jdDQaTvGBUYXTPg==}
+    engines: {node: '>=22.22.0'}
+    peerDependencies:
+      '@modelcontextprotocol/sdk': '>=1.26.0'
+      '@modelcontextprotocol/server': '>=2.0.0'
+      posthog-node: ^5.0.0 || ^6.0.0
+    peerDependenciesMeta:
+      '@modelcontextprotocol/sdk':
+        optional: true
+      '@modelcontextprotocol/server':
+        optional: true
+
+  '@posthog/types@1.428.2':
+    resolution: {integrity: sha512-Kq5nLcQ6BZIaDms7hvKYBePVopuCaivYCVu0OWxjRetjav0jjoiYGLMJkRYd5rNDnmYhEoeQ3GWdVdK9z3u0pw==}
 
   '@rolldown/binding-android-arm-eabi@1.2.14':
     resolution: {integrity: sha512-aWR+XKH9+rW7m5fWq/5360J3mHycrx/o6xZM2DQFdJnTMdyP7/WzxPjhtLbVWdKo2y612/4U1bWqb3HQhiF7vg==}
@@ -2815,6 +2846,7 @@ packages:
   marked-terminal@7.3.0:
     resolution: {integrity: sha512-t4rBvPsHc57uE/2nJOLmMbZCQ4tgAccAED3ngXQqW6g+TxA488JzJ+FK3lQkzBQOI1mRV/r/Kq+1ZlJ4D0owQw==}
     engines: {node: '>=16.0.0'}
+    deprecated: Contains a bug, please upgrade to 7.3.1
     peerDependencies:
       marked: '>=1 <16'
 
@@ -3318,6 +3350,21 @@ packages:
   postgres-interval@1.2.0:
     resolution: {integrity: sha512-9ZhXKM/rw350N1ovuWHbGxnGh/SNJ4cnxHiM0rxE4VN41wsg8P8zWn9hv/buK00RP4WvlOyr/RBDiptyxVbkZQ==}
     engines: {node: '>=0.10.0'}
+
+  posthog-node@6.9.0:
+    resolution: {integrity: sha512-I8q83yJofzI/dRCEO02T4oW6OTYGBfDi3psjTKOfupHzH7CaSD27oaw0Rk9BIw8d2J3U3Z0zef4xtODDZWSYZQ==}
+    engines: {node: '>=22.22.0'}
+    peerDependencies:
+      '@opentelemetry/api': ^1.2.0
+      '@react-email/render': ^2.1.0
+      rxjs: ^7.0.0
+    peerDependenciesMeta:
+      '@opentelemetry/api':
+        optional: true
+      '@react-email/render':
+        optional: true
+      rxjs:
+        optional: true
 
   powershell-utils@0.2.1:
     resolution: {integrity: sha512-C+y9x90UElAddDZmV4qOx9W53B61PO7cIqWz2dQsWlwswuq4mr8NEwytdGKboYbQlGZ3awrkTeNvcZiZNHnQ8A==}
@@ -4633,6 +4680,19 @@ snapshots:
       '@pnpm/config.env-replace': 1.1.0
       '@pnpm/network.ca-file': 1.0.2
       config-chain: 1.1.13
+
+  '@posthog/core@1.73.1':
+    dependencies:
+      '@posthog/types': 1.428.2
+
+  '@posthog/mcp@1.15.0(@modelcontextprotocol/server@2.3.1)(posthog-node@6.9.0)':
+    dependencies:
+      '@posthog/core': 1.73.1
+      posthog-node: 6.9.0
+    optionalDependencies:
+      '@modelcontextprotocol/server': 2.3.1
+
+  '@posthog/types@1.428.2': {}
 
   '@rolldown/binding-android-arm-eabi@1.2.14':
     optional: true
@@ -6199,6 +6259,10 @@ snapshots:
   postgres-interval@1.2.0:
     dependencies:
       xtend: 4.0.2
+
+  posthog-node@6.9.0:
+    dependencies:
+      '@posthog/core': 1.73.1
 
   powershell-utils@0.2.1: {}
 
