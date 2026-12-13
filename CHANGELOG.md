@@ -1,3 +1,9 @@
+## [0.41.0](https://github.com/tartinerlabs/mcp/compare/v0.40.0...v0.41.0) (2026-12-13)
+
+### Features
+
+* **asc:** refine review and IAP submission checks ([a15b370](https://github.com/tartinerlabs/mcp/commit/a15b37033e0c6c5b1f38f03d0cc764630d4386b6))
+
 ## [0.40.0](https://github.com/tartinerlabs/mcp/compare/v0.39.1...v0.40.0) (2026-12-13)
 
 ### Features
