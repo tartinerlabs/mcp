@@ -1,3 +1,9 @@
+## [0.43.0](https://github.com/tartinerlabs/mcp/compare/v0.42.0...v0.43.0) (2026-12-19)
+
+### Features
+
+* **asc:** note Mac availability is not in the API ([efd1bb4](https://github.com/tartinerlabs/mcp/commit/efd1bb4e93cf360b6b371699d5c8580f5f59f9e0))
+
 ## [0.42.0](https://github.com/tartinerlabs/mcp/compare/v0.41.0...v0.42.0) (2026-12-13)
 
 ### Features
