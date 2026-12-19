@@ -5653,6 +5653,9 @@ describe("availability", () => {
       availableInNewTerritories: true,
       availableCount: 1,
       unavailable: ["GBR", "JPN"],
+      appleSiliconMac: expect.stringContaining(
+        "Not in the App Store Connect API",
+      ),
     });
     expect(output.territories[0]).toEqual({
       territory: "USA",

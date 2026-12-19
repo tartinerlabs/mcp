@@ -1336,7 +1336,7 @@ export function createProgram(
   const availability = program
     .command("availability")
     .description(
-      "Where an app is sold: whether it joins new territories automatically, the territories it is missing from, and each territory's availability, release date, pre-order and content statuses (such as one that blocks sale there).",
+      "Where an app is sold: whether it joins new territories automatically, the territories it is missing from, and each territory's availability, release date, pre-order and content statuses (such as one that blocks sale there). Whether an iPhone or iPad app is offered on Apple silicon Macs is not in the API, so appleSiliconMac says where to change it on the website.",
     )
     .argument("<app-id>", "numeric app ID from the apps command")
     .action(async (appId: string, _options, command: Command) => {

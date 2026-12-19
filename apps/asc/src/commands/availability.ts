@@ -59,9 +59,19 @@ async function readAvailability(client: AscClient, appId: string) {
 export const availabilityInput = z.object({ appId: appIdSchema });
 
 /**
+ * Whether an iPhone or iPad app is offered on Apple silicon Macs is not in
+ * the App Store Connect API (checked against Apple's OpenAPI spec 4.6.1: no
+ * attribute on apps, app availabilities, territory availabilities or app
+ * infos), so the output says where to change it instead.
+ */
+export const APPLE_SILICON_MAC_NOTE =
+  "Not in the App Store Connect API. Change it on the website: Pricing and Availability, iPhone and iPad Apps on Apple Silicon Macs.";
+
+/**
  * Where an app is sold: whether it joins new territories automatically, and
  * each territory's availability, release date, pre-order and the statuses
- * Apple reports, such as one blocking sale there.
+ * Apple reports, such as one blocking sale there, plus where to change the
+ * Apple silicon Mac setting the API leaves out.
  */
 export async function getAvailability(
   client: AscClient,
@@ -77,6 +87,7 @@ export async function getAvailability(
       .filter((item) => !item.available)
       .map((item) => item.territory),
     territories: availability.territories.map(({ id: _id, ...rest }) => rest),
+    appleSiliconMac: APPLE_SILICON_MAC_NOTE,
   };
 }
 
