@@ -1,3 +1,9 @@
+## [0.44.0](https://github.com/tartinerlabs/mcp/compare/v0.43.0...v0.44.0) (2026-12-20)
+
+### Features
+
+* **gsc:** serve a search performance skill ([e2d8955](https://github.com/tartinerlabs/mcp/commit/e2d89557e84ae95042be8df1db2ce99bd560e505))
+
 ## [0.43.0](https://github.com/tartinerlabs/mcp/compare/v0.42.0...v0.43.0) (2026-12-19)
 
 ### Features
