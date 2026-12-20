@@ -2,7 +2,7 @@ import type { VercelConfig } from "@vercel/config/v1";
 
 export const config: VercelConfig = {
   regions: ["sin1"],
-  // Skip the release commit that semantic-release pushes (exit 0 = skip).
+  // Skip commits by semantic-release-bot, such as its release commit (exit 0 = skip).
   ignoreCommand:
-    "echo \"$VERCEL_GIT_COMMIT_MESSAGE\" | grep -q '^chore(release)'",
+    'test "$VERCEL_GIT_COMMIT_AUTHOR_LOGIN" = semantic-release-bot || test "$VERCEL_GIT_COMMIT_AUTHOR_NAME" = semantic-release-bot',
 };
