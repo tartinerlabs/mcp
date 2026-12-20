@@ -8,7 +8,7 @@ catalog:
   "@better-auth/drizzle-adapter": "1.7.10"
   "@better-auth/mcp": "1.7.10"
   "@better-auth/oauth-provider": "1.7.10"
-  "@modelcontextprotocol/server": "2.3.1"
+  "@modelcontextprotocol/server": "2.6.0"
   "@neon/config": "1.9.1"
   "@posthog/mcp": "1.15.0"
   "@types/node": "26.6.5"

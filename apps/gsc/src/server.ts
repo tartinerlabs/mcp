@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import pkg from "../package.json" with { type: "json" };
 import type { GscClientProvider } from "./google/client.ts";
+import { skills } from "./skills.ts";
 import { registerAnalyticsTool } from "./tools/analytics.ts";
 import { registerComparePeriodsTool } from "./tools/compare-periods.ts";
 import { registerInspectionTool } from "./tools/inspection.ts";
@@ -25,7 +26,10 @@ export function createServer(
   getClient: GscClientProvider,
   { allowWrite = false }: ServerOptions = {},
 ): McpServer {
-  const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION });
+  const server = new McpServer(
+    { name: SERVER_NAME, version: SERVER_VERSION },
+    { extensions: [skills] },
+  );
 
   server.registerTool(
     "ping",

@@ -26,7 +26,9 @@ function mcpRequest(
   headers: Record<string, string> = {},
   url = "http://localhost/mcp",
 ): Request {
-  const name = typeof params.name === "string" ? params.name : undefined;
+  // Mcp-Name carries params.name (tools/call) or params.uri (resources/read).
+  const target = params.name ?? params.uri;
+  const name = typeof target === "string" ? target : undefined;
   return new Request(url, {
     method: "POST",
     headers: {

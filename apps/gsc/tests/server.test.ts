@@ -41,6 +41,40 @@ describe("MCP server", () => {
     expect(submit?.annotations.readOnlyHint).toBe(false);
   });
 
+  it("should declare the skills extension through server/discover", async () => {
+    const { rpc } = createTestClient();
+    const message = await rpc("server/discover");
+    expect(
+      message.result.capabilities.extensions["io.modelcontextprotocol/skills"],
+    ).toBeDefined();
+    expect(message.result.capabilities.resources).toBeDefined();
+  });
+
+  it("should list and serve the review-search-performance skill", async () => {
+    const { rpc } = createTestClient();
+    const uri = "skill://review-search-performance/SKILL.md";
+
+    const list = await rpc("skills/list");
+    const skills: { uri: string; frontmatter: { name: string } }[] =
+      list.result.skills;
+    expect(skills.map((skill) => skill.uri)).toEqual([uri]);
+    expect(skills[0]?.frontmatter.name).toBe("review-search-performance");
+
+    const read = await rpc("resources/read", { uri });
+    const text: string = read.result.contents[0].text;
+    expect(text).toMatch(/^---\nname: review-search-performance\n/);
+    for (const tool of [
+      "list_sites",
+      "compare_periods",
+      "find_opportunities",
+      "inspect_url",
+      "list_sitemaps",
+      "search_analytics",
+    ]) {
+      expect(text).toContain(`\`${tool}\``);
+    }
+  });
+
   it("should answer ping", async () => {
     const { callTool } = createTestClient();
     expect(await callTool("ping")).toEqual({
