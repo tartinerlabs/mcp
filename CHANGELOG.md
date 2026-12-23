@@ -1,3 +1,10 @@
+## [0.45.0](https://github.com/tartinerlabs/mcp/compare/v0.44.0...v0.45.0) (2026-12-23)
+
+### Features
+
+* **gsc:** cap filterLists size ([e953f5c](https://github.com/tartinerlabs/mcp/commit/e953f5c983f8f7fc781ae6fe290f305113995d7c))
+* **gsc:** filter by several countries or devices ([42dfca6](https://github.com/tartinerlabs/mcp/commit/42dfca649b198297e720db8c54cc75df4064aa3b))
+
 ## [0.44.0](https://github.com/tartinerlabs/mcp/compare/v0.43.0...v0.44.0) (2026-12-20)
 
 ### Features
