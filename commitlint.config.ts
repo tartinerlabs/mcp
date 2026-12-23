@@ -7,7 +7,7 @@ export default {
     "scope-enum": [
       RuleConfigSeverity.Error,
       "always",
-      ["asc", "aso", "core", "gsc", "index-now", "pagespeed"],
+      ["core", "gsc", "index-now", "pagespeed"],
     ],
     "type-enum": [
       RuleConfigSeverity.Error,
