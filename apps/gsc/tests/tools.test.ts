@@ -151,6 +151,49 @@ describe("search_analytics", () => {
     );
   });
 
+  it("should pass filterLists to the API, alone or with filters", async () => {
+    const querySearchAnalytics = vi.fn(async () => ({}));
+    const { callTool } = createTestClient(mockClient({ querySearchAnalytics }));
+    const input = {
+      siteUrl: "sc-domain:example.com",
+      startDate: "2026-01-01",
+      endDate: "2026-01-31",
+      filterLists: [
+        { dimension: "country", expressions: ["GBR", "USA", "SGP"] },
+      ],
+    };
+    await callTool("search_analytics", input);
+    await callTool("search_analytics", {
+      ...input,
+      filters: [{ dimension: "device", expression: "MOBILE" }],
+    });
+
+    expect(querySearchAnalytics).toHaveBeenNthCalledWith(
+      1,
+      "sc-domain:example.com",
+      expect.objectContaining({
+        dimensionFilterGroups: [
+          { groupType: "and", filterLists: input.filterLists },
+        ],
+      }),
+    );
+    expect(querySearchAnalytics).toHaveBeenNthCalledWith(
+      2,
+      "sc-domain:example.com",
+      expect.objectContaining({
+        dimensionFilterGroups: [
+          {
+            groupType: "and",
+            filters: [
+              { dimension: "device", operator: "equals", expression: "MOBILE" },
+            ],
+            filterLists: input.filterLists,
+          },
+        ],
+      }),
+    );
+  });
+
   it("should pass scope generativeAi to the API", async () => {
     const querySearchAnalytics = vi.fn(async () => ({
       rows: [
@@ -449,6 +492,27 @@ describe("compare_periods", () => {
     }
   });
 
+  it("should apply filterLists to the totals and rows of both periods", async () => {
+    querySearchAnalytics.mockClear();
+    const { callTool } = createTestClient(mockClient({ querySearchAnalytics }));
+    const filterLists = [
+      { dimension: "device", expressions: ["MOBILE", "TABLET"] },
+    ];
+    await callTool("compare_periods", {
+      siteUrl: "sc-domain:example.com",
+      startDate: "2026-02-01",
+      endDate: "2026-02-28",
+      filterLists,
+    });
+
+    expect(querySearchAnalytics).toHaveBeenCalledTimes(4);
+    for (const [, body] of querySearchAnalytics.mock.calls) {
+      expect(body).toMatchObject({
+        dimensionFilterGroups: [{ groupType: "and", filterLists }],
+      });
+    }
+  });
+
   it("should flag lists truncated by the row limit", async () => {
     const rows = Array.from({ length: 25000 }, (_, i) => row(`q${i}`, 1));
     const { callTool } = createTestClient(
@@ -494,6 +558,25 @@ describe("find_opportunities", () => {
     row("f", 30, 0, 5000),
     row("g", 9, 0, 10),
   ];
+
+  it("should pass filterLists to the API", async () => {
+    const querySearchAnalytics = vi.fn(async () => ({ rows }));
+    const { callTool } = createTestClient(mockClient({ querySearchAnalytics }));
+    const filterLists = [{ dimension: "country", expressions: ["GBR", "USA"] }];
+    await callTool("find_opportunities", {
+      siteUrl: "sc-domain:example.com",
+      startDate: "2026-01-01",
+      endDate: "2026-01-28",
+      filterLists,
+    });
+
+    expect(querySearchAnalytics).toHaveBeenCalledWith(
+      "sc-domain:example.com",
+      expect.objectContaining({
+        dimensionFilterGroups: [{ groupType: "and", filterLists }],
+      }),
+    );
+  });
 
   it("should rank striking-distance rows and CTR gaps against the site's own curve", async () => {
     const querySearchAnalytics = vi.fn(async () => ({ rows }));

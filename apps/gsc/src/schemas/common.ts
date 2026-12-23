@@ -188,6 +188,33 @@ export const filterSchema = z
     },
   );
 
+/** Matches any of several exact values; the API supports only country and device. */
+export const filterListSchema = z.object({
+  dimension: z.enum(["country", "device"]),
+  expressions: z
+    .array(z.string().min(1).max(4096))
+    .min(1)
+    .max(1000)
+    .describe(
+      "Values to match, any of them. country: ISO 3166-1 alpha-3 codes (e.g. GBR, USA); device: DESKTOP, MOBILE or TABLET.",
+    ),
+});
+
+/** The API refuses a dimension that is in both `filters` and `filterLists`. */
+export function isDimensionFilteredOneWay(input: {
+  filters?: readonly { dimension: string }[];
+  filterLists?: readonly { dimension: string }[];
+}): boolean {
+  return !input.filterLists?.some((list) =>
+    input.filters?.some((filter) => filter.dimension === list.dimension),
+  );
+}
+
+export const dimensionFilteredTwiceError = {
+  message: "Filter a dimension with either filters or filterLists, not both.",
+  path: ["filterLists"],
+};
+
 /** The API refuses brandedClassification, as a filter or grouping, with a query filter. */
 export function isBrandedWithoutQueryFilter(input: {
   filters?: readonly { dimension: string }[];

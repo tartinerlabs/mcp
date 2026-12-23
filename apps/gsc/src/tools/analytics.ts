@@ -7,11 +7,14 @@ import type {
 import {
   brandedWithQueryFilterError,
   dateRangeFields,
+  dimensionFilteredTwiceError,
+  filterListSchema,
   filterSchema,
   generativeAiQueryError,
   generativeAiTypeError,
   hasOneDateRange,
   isBrandedWithoutQueryFilter,
+  isDimensionFilteredOneWay,
   isGenerativeAiType,
   isGenerativeAiWithoutQuery,
   isStartOnOrBeforeEnd,
@@ -65,6 +68,13 @@ const searchAnalyticsInput = z
       .describe(
         "Dimension filters; all must match (the API only supports AND groups).",
       ),
+    filterLists: z
+      .array(filterListSchema)
+      .max(2)
+      .optional()
+      .describe(
+        "Filters matching any of several countries or devices, e.g. GBR or USA; all lists and filters must match. A dimension cannot be in both filters and filterLists.",
+      ),
     aggregationType: z
       .enum(AGGREGATION_TYPES)
       .optional()
@@ -91,6 +101,7 @@ const searchAnalyticsInput = z
   })
   .refine(hasOneDateRange, oneDateRangeError)
   .refine(isStartOnOrBeforeEnd, startAfterEndError)
+  .refine(isDimensionFilteredOneWay, dimensionFilteredTwiceError)
   .refine(isBrandedWithoutQueryFilter, brandedWithQueryFilterError)
   .refine(isGenerativeAiType, generativeAiTypeError)
   .refine(isGenerativeAiWithoutQuery, generativeAiQueryError)
@@ -184,9 +195,16 @@ export function registerAnalyticsTool(
           dataState: input.dataState,
           rowLimit: input.rowLimit,
           startRow: input.startRow,
-          dimensionFilterGroups: input.filters?.length
-            ? [{ groupType: "and", filters: input.filters }]
-            : undefined,
+          dimensionFilterGroups:
+            input.filters?.length || input.filterLists?.length
+              ? [
+                  {
+                    groupType: "and",
+                    filters: input.filters,
+                    filterLists: input.filterLists,
+                  },
+                ]
+              : undefined,
         });
         const result = transformSearchAnalytics(input, range, response);
         return {

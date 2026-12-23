@@ -4,9 +4,12 @@ import type { GscClientProvider } from "../google/client.ts";
 import {
   brandedWithQueryFilterError,
   dateRangeFields,
+  dimensionFilteredTwiceError,
+  filterListSchema,
   filterSchema,
   hasOneDateRange,
   isBrandedWithoutQueryFilter,
+  isDimensionFilteredOneWay,
   isStartOnOrBeforeEnd,
   oneDateRangeError,
   SEARCH_TYPES,
@@ -40,6 +43,13 @@ const inputSchema = z
       .array(filterSchema)
       .optional()
       .describe("Dimension filters; all must match."),
+    filterLists: z
+      .array(filterListSchema)
+      .max(2)
+      .optional()
+      .describe(
+        "Filters matching any of several countries or devices, e.g. GBR or USA; all lists and filters must match. A dimension cannot be in both filters and filterLists.",
+      ),
     minPosition: z
       .number()
       .min(1)
@@ -67,6 +77,7 @@ const inputSchema = z
   })
   .refine(hasOneDateRange, oneDateRangeError)
   .refine(isStartOnOrBeforeEnd, startAfterEndError)
+  .refine(isDimensionFilteredOneWay, dimensionFilteredTwiceError)
   .refine(isBrandedWithoutQueryFilter, brandedWithQueryFilterError)
   .refine((input) => input.minPosition <= input.maxPosition, {
     message: "minPosition must be at or below maxPosition.",
@@ -127,9 +138,16 @@ export function registerOpportunitiesTool(
           dimensions: [input.dimension],
           type: input.type,
           rowLimit: MAX_ROWS,
-          dimensionFilterGroups: input.filters?.length
-            ? [{ groupType: "and", filters: input.filters }]
-            : undefined,
+          dimensionFilterGroups:
+            input.filters?.length || input.filterLists?.length
+              ? [
+                  {
+                    groupType: "and",
+                    filters: input.filters,
+                    filterLists: input.filterLists,
+                  },
+                ]
+              : undefined,
         });
         const rows: Row[] = (response.rows ?? []).flatMap((row) => {
           const key = row.keys?.[0];
