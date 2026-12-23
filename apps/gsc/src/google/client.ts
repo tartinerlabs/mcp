@@ -8,11 +8,16 @@ import { auth, READ_SCOPE, WRITE_SCOPE } from "../lib/auth.ts";
 import { CredentialsError } from "../utils/errors.ts";
 import { logger } from "../utils/logger.ts";
 
-// `scope` is newer than the @googleapis/searchconsole types; the body is sent as JSON.
-type SearchAnalyticsRequest =
-  searchconsole_v1.Schema$SearchAnalyticsQueryRequest & {
-    scope?: "overall" | "generativeAi";
-  };
+// `scope` and `filterLists` are newer than the @googleapis/searchconsole types; the body is sent as JSON.
+type SearchAnalyticsRequest = Omit<
+  searchconsole_v1.Schema$SearchAnalyticsQueryRequest,
+  "dimensionFilterGroups"
+> & {
+  scope?: "overall" | "generativeAi";
+  dimensionFilterGroups?: (searchconsole_v1.Schema$ApiDimensionFilterGroup & {
+    filterLists?: { dimension: string; expressions: string[] }[];
+  })[];
+};
 export type SearchAnalyticsResponse =
   searchconsole_v1.Schema$SearchAnalyticsQueryResponse;
 type InspectUrlRequest = searchconsole_v1.Schema$InspectUrlIndexRequest;

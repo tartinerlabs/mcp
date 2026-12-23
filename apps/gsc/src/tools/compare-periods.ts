@@ -8,12 +8,15 @@ import type {
 import {
   brandedWithQueryFilterError,
   dateRangeFields,
+  dimensionFilteredTwiceError,
+  filterListSchema,
   filterSchema,
   GENERATIVE_AI_START,
   generativeAiQueryError,
   generativeAiTypeError,
   hasOneDateRange,
   isBrandedWithoutQueryFilter,
+  isDimensionFilteredOneWay,
   isGenerativeAiType,
   isGenerativeAiWithoutQuery,
   isStartOnOrBeforeEnd,
@@ -70,6 +73,12 @@ const inputSchema = z
       .array(filterSchema)
       .optional()
       .describe("Dimension filters applied to both periods; all must match."),
+    filterLists: z
+      .array(filterListSchema)
+      .optional()
+      .describe(
+        "Filters applied to both periods, matching any of several countries or devices, e.g. GBR or USA; all lists and filters must match. A dimension cannot be in both filters and filterLists.",
+      ),
     limit: z
       .number()
       .int()
@@ -80,6 +89,7 @@ const inputSchema = z
   })
   .refine(hasOneDateRange, oneDateRangeError)
   .refine(isStartOnOrBeforeEnd, startAfterEndError)
+  .refine(isDimensionFilteredOneWay, dimensionFilteredTwiceError)
   .refine(
     (input) =>
       isBrandedWithoutQueryFilter({
@@ -164,9 +174,16 @@ async function fetchPeriod(
     ...range,
     type: input.type,
     scope: input.scope,
-    dimensionFilterGroups: input.filters?.length
-      ? [{ groupType: "and", filters: input.filters }]
-      : undefined,
+    dimensionFilterGroups:
+      input.filters?.length || input.filterLists?.length
+        ? [
+            {
+              groupType: "and",
+              filters: input.filters,
+              filterLists: input.filterLists,
+            },
+          ]
+        : undefined,
   };
   // Totals come from their own query: summed rows miss anonymised queries.
   const [totals, rows] = await Promise.all([

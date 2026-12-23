@@ -173,6 +173,28 @@ describe("input validation", () => {
       { ...valid, filters: [{ dimension: "date", expression: "2026-01-01" }] },
       "dimension",
     ],
+    [
+      "a dimension in both filters and filterLists",
+      {
+        ...valid,
+        filters: [{ dimension: "country", expression: "GBR" }],
+        filterLists: [{ dimension: "country", expressions: ["USA", "SGP"] }],
+      },
+      "either filters or filterLists",
+    ],
+    [
+      "a filterLists dimension other than country or device",
+      {
+        ...valid,
+        filterLists: [{ dimension: "query", expressions: ["shoes", "boots"] }],
+      },
+      "filterLists",
+    ],
+    [
+      "a filterLists entry without values",
+      { ...valid, filterLists: [{ dimension: "country", expressions: [] }] },
+      "expressions",
+    ],
     ["rowLimit above 25,000", { ...valid, rowLimit: 25001 }, "rowLimit"],
     ["a negative startRow", { ...valid, startRow: -1 }, "startRow"],
     [
@@ -248,6 +270,15 @@ describe("input validation", () => {
       "comparison",
     ],
     ["a date dimension", { ...valid, dimension: "date" }, "dimension"],
+    [
+      "a dimension in both filters and filterLists",
+      {
+        ...valid,
+        filters: [{ dimension: "country", expression: "GBR" }],
+        filterLists: [{ dimension: "country", expressions: ["USA", "SGP"] }],
+      },
+      "either filters or filterLists",
+    ],
     ["a limit above 100", { ...valid, limit: 101 }, "limit"],
     [
       "a brandedClassification dimension with a query filter",
@@ -287,6 +318,15 @@ describe("input validation", () => {
       "minPosition must be",
     ],
     ["a country dimension", { ...valid, dimension: "country" }, "dimension"],
+    [
+      "a dimension in both filters and filterLists",
+      {
+        ...valid,
+        filters: [{ dimension: "country", expression: "GBR" }],
+        filterLists: [{ dimension: "country", expressions: ["USA", "SGP"] }],
+      },
+      "either filters or filterLists",
+    ],
     ["zero minImpressions", { ...valid, minImpressions: 0 }, "minImpressions"],
     [
       "a brandedClassification filter with a query filter",
