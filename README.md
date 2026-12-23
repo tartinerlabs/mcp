@@ -36,7 +36,7 @@ Values follow the [Search Analytics API reference](https://developers.google.com
 | `type` | `web` (default), `image`, `video`, `news`, `discover`, `googleNews`, `webMultimodal` |
 | `scope` | `overall` (default, includes generative AI features) or `generativeAi`: only AI Overviews and AI Mode (counted together, no average position, no `query` dimension or filter, data from 2026-05-18). `generativeAi` works with `type` `web`, `webMultimodal` or `discover`. |
 | `filters` | `{ dimension, operator, expression }` where `dimension` is `country`, `device`, `page`, `query` or `searchAppearance` and `operator` is `equals` (default), `notEquals`, `contains`, `notContains`, `includingRegex` or `excludingRegex` (RE2). All filters must match. |
-| `filterLists` | `{ dimension, expressions }` where `dimension` is `country` or `device` and `expressions` is up to 1,000 values, any of which may match, e.g. `GBR`, `USA` and `SGP` together. Combines with `filters`, but not on the same dimension. |
+| `filterLists` | `{ dimension, expressions }` where `dimension` is `country` or `device` and `expressions` is up to 1,000 values, any of which may match, e.g. `GBR`, `USA` and `SGP` together. At most two lists. Combines with `filters`, but not on the same dimension. |
 | `aggregationType` | `auto` (default), `byPage`, `byProperty`, `byNewsShowcasePanel` |
 | `dataState` | `final` (default), `all`, `hourly_all` (use with the `hour` dimension) |
 | `rowLimit` | 1–25,000 (default 1,000) |

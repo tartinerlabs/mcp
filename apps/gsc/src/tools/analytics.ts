@@ -70,6 +70,7 @@ const searchAnalyticsInput = z
       ),
     filterLists: z
       .array(filterListSchema)
+      .max(2)
       .optional()
       .describe(
         "Filters matching any of several countries or devices, e.g. GBR or USA; all lists and filters must match. A dimension cannot be in both filters and filterLists.",

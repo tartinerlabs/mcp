@@ -192,7 +192,7 @@ export const filterSchema = z
 export const filterListSchema = z.object({
   dimension: z.enum(["country", "device"]),
   expressions: z
-    .array(z.string().min(1))
+    .array(z.string().min(1).max(4096))
     .min(1)
     .max(1000)
     .describe(

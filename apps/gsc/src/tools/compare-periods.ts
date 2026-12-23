@@ -75,6 +75,7 @@ const inputSchema = z
       .describe("Dimension filters applied to both periods; all must match."),
     filterLists: z
       .array(filterListSchema)
+      .max(2)
       .optional()
       .describe(
         "Filters applied to both periods, matching any of several countries or devices, e.g. GBR or USA; all lists and filters must match. A dimension cannot be in both filters and filterLists.",
